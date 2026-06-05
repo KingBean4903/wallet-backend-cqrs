@@ -1,16 +1,28 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DepositCommandHandler } from './wallet/handlers/deposit.command.handler' 
 import { DepositCommand } from './wallet/commands/deposit.command';
-import { DepositCommandBus } from './wallet/infrastructure/deposit.command.bus'
+import { CommandBus } from './wallet/infrastructure/deposit.command.bus'
+import { Command } from './wallet/interfaces/wallet.command.interface';
+import { TransactionOrchestrator, StateMachineEngine} from './wallet/wallet.state';
+import {MpesaDepositCommandHandler } from './wallet/handlers/mpesa.callback.command.handler'
 
 @Injectable()
 export class AppService implements OnModuleInit {
 
-  depositBus: DepositCommandBus;
+  depositBus: CommandBus;
 
   onModuleInit() {
-    this.depositBus = new DepositCommandBus();
-    this.depositBus.register(new DepositCommandHandler())
+    this.depositBus = new CommandBus();
+    this.depositBus.register(new DepositCommandHandler(
+      new TransactionOrchestrator(new StateMachineEngine())))
+    this.depositBus.register(new MpesaDepositCommandHandler(
+      new TransactionOrchestrator(new StateMachineEngine())))
+  
+  }
+
+  // Mpesa Callback Handler
+  handleMpesaCallback(payload: Record<string, string>) {
+
   }
 
   handleDeposit(payload: any) {
@@ -21,6 +33,6 @@ export class AppService implements OnModuleInit {
       }  = payload;
 
       this.depositBus.execute(new DepositCommand(
-      fromAccountId, toAccount, phoneNumber, amount, channel))
+      phoneNumber, amount ))
   }
 }

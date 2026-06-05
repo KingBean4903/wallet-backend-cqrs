@@ -1,0 +1,208 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  user_wallet
+  settlement
+  revenue
+  external
+}
+
+enum AccountStatus {
+  active
+  suspended
+  closed
+}
+
+enum WalletType {
+  PERSONAL
+  MERCHANT
+  SYSTEM
+}
+
+enum WalletStatus {
+    ACTIVE
+    FROZEN
+    CLOSED
+}
+enum Currency {
+  KES
+  USD
+  TZS
+}
+
+enum OutboxStatus {
+  pending
+  publshed
+  failed
+  processing
+}
+
+enum ReservationStatus {
+  active
+  consumed
+  released
+  expired
+
+  @@map("reservation_status")
+}
+
+enum TransactionType {
+  deposit
+  withdrawal
+  transfer
+  reversal
+  fee
+}
+
+enum TransactionState {
+  PENDING
+  RESERVED
+  PENDING_PROVIDER
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Account {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  phone String @unique
+  email String @unique
+
+  type AccountType
+  status AccountStatus
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  wallets Wallet[]
+}
+
+model Wallet {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId String @db.Uuid
+
+  currency Currency
+  status WalletStatus
+  
+  createdAt DateTime @default(now())
+  account Account @relation(fields:[accountId], references:[id])
+
+  @@unique([accountId, currency])
+}
+
+model Transaction {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type TransactionType
+
+  state TransactionState
+  amount BigInt
+
+  currency Currency
+    
+  sourceWalletId String? @db.Uuid
+  destinationWalletId String? @db.Uuid
+  
+  providerRef String?
+
+  idempotencyKey String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  completedAt DateTime?
+
+  entries LedgerEntry[]
+}
+
+model Reservation {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  walletId String @db.Uuid
+
+  transactionId String @db.Uuid
+
+  amount BigInt
+
+  status ReservationStatus
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+}
+
+model LedgerEntry {
+    id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+    transactionId String @db.Uuid
+    debit BigInt
+    credit BigInt
+
+    walletId String @db.Uuid
+
+    createdAt DateTime @default(now())
+
+    transaction Transaction @relation(fields:[transactionId], references:[id])
+}
+
+model TransactionEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  transactionId String @db.Uuid
+
+  eventType String
+  payload Json
+
+  createdAt DateTime @default(now())
+
+}
+
+model Callback {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  provider String
+
+  providerRef String
+  payload Json
+
+  processed Boolean @default(false)
+  receivedAt DateTime @default(now())
+}
+
+model OutboxEvents {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  aggregateId String
+  aggregateType String
+  topic String
+
+  eventType String
+
+  payload Json
+  status OutboxStatus
+
+  retryCount Int @default(0)
+
+  createdAt DateTime @default(now())
+  publishedAt DateTime?
+}
+
+model InboxEvent { 
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  eventId String @unique
+
+  consumerGroup String
+
+  processedAt DateTime @default(now())
+}

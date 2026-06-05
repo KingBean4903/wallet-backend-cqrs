@@ -1,17 +1,22 @@
 import  { Module } from '@nestjs/common'
 import  { DepositCommand } from './commands/deposit.command';
 import { DepositCommandHandler } from './handlers/deposit.command.handler'
-import { DepositCommandBus } from './infrastructure/deposit.command.bus'
+import { CommandBus } from './infrastructure/deposit.command.bus'
+import { TransactionOrchestrator, StateMachineEngine } from './wallet.state'
 
 @Module({
   exports: [
     DepositCommand, 
-    DepositCommandBus, 
-    DepositCommandHandler
+    CommandBus, 
+    DepositCommandHandler,
+    StateMachineEngine, 
+    TransactionOrchestrator
   ],
   providers: [
     DepositCommand, 
-    DepositCommandBus, 
+    CommandBus,
+    StateMachineEngine,
+    TransactionOrchestrator,
     DepositCommandHandler
   ]
 })

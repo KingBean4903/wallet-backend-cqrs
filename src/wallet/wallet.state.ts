@@ -1,0 +1,136 @@
+import { Injectable } from '@nestjs/common';
+
+export enum TransactionState {
+  PENDING="PENDING",
+  RESERVED="RESERVED",
+  PENDING_PROVIDER="PENDING_PROVIDER",
+  PROCESSING="PROCESSING",
+  COMPLETED="COMPLETED",
+  FAILED="FAILED"
+}
+
+export type TransactionEvent = 
+  | { type: "TRANSFER_REQUESTED"; transactionId: string; }
+  | { type: "FUNDS_RESERVED"; transactionId: string}
+  | { type: "PROVIDER_REQUESTED"; providerRef: string; transactionId: string}
+  | { type: "PROVIDER_CONFIRMED"; transactionId: string}
+  | { type: "PROVIDER_FAILED"; transactionId: string }
+  | { type: "COMPLETE"; transactionId: string}
+  | { type: "FAIL"; transactionId: string }
+
+export type SideEffect = 
+  | { type: "RESERVE_FUNDS"; transactionId: string }
+  | { type: "CALL_PROVIDER"; transactionId: string }
+  | { type: "POST_LEDGER"; transactionId: string }
+  | { type: "RELEASE_RESERVATION"; transactionId: string }
+  | { type: "PUBLISH_EVENT"; transactionId: string }
+
+type Transition = {
+    nextState: TransactionState;
+    effects: SideEffect[];
+}
+
+export const transitions: 
+    Record<TransactionState, Partial<Record<string, Transition>>> = 
+{
+    [TransactionState.PENDING]: {
+        TRANSFER_REQUESTED: {
+            nextState: TransactionState.RESERVED,
+            effects: [{type: "RESERVE_FUNDS", transactionId: ""}]
+        }
+    },
+
+    [TransactionState.RESERVED]: {
+        FUNDS_RESERVED: {
+            nextState: TransactionState.PENDING_PROVIDER,
+            effects: [{ type: "CALL_PROVIDER", transactionId: ""}]
+        }
+    },
+
+    [TransactionState.PENDING_PROVIDER]: {
+        PROVIDER_CONFIRMED: {
+          nextState: TransactionState.PROCESSING,
+          effects: [{type: "POST_LEDGER", transactionId: ""}]
+        },
+        PROVIDER_FAILED: {
+          nextState: TransactionState.FAILED,
+          effects: [{ type: "RELEASE_RESERVATION" , transactionId: "" }]
+        }
+    },
+
+    [TransactionState.PROCESSING]: {
+        LEDGER_POSTED: {
+            nextState: TransactionState.COMPLETED,
+            effects: []
+        }
+    },
+    [TransactionState.COMPLETED]: {},
+    [TransactionState.FAILED]: {}
+}
+@Injectable()
+export class StateMachineEngine {
+    async handle(
+        state: TransactionState,
+        event: TransactionEvent
+    ): Promise<Transition| null> {
+
+        const eventType = event.type;
+
+        const stateTransitions = transitions[state];
+
+        if (!stateTransitions) return null;
+        const transition = stateTransitions[eventType];
+
+        if (!transition) return null;
+        return transition;
+    }
+}
+
+export const repo = new Map();
+
+// Orchestrator
+@Injectable()
+export class TransactionOrchestrator {
+  constructor(
+      private engine: StateMachineEngine,
+    ) {}
+
+  async handleEvent(event: TransactionEvent, tx: any) {
+      const transaction = repo.get(event.transactionId);
+
+      const result = await this.engine.handle(
+                        transaction.state,
+                        event);
+
+      if (!result) return;
+
+      repo.set(transaction.id, result.nextState);
+      
+      for (const effect of result.effects) {
+          await this.executeEffect(effect, transaction.id);
+      }
+  }
+
+  private async executeEffect(effect: SideEffect, id: string) {
+      switch(effect.type) {
+          case "RESERVE_FUNDS":
+            // DB lock + reserve logic
+            break;
+          case "CALL_PROVIDER":
+            // Mpesa / Card API call
+            break;
+          case "POST_LEDGER":
+            // await this.kafka.publish("ledger.commands", {
+            //      transactionId: id, 
+            // })
+            break;
+          case "RELEASE_RESERVATION":
+            // rollback reserved funds
+            //
+            break;
+          case "PUBLISH_EVENT":
+             // await this.kafka.publish("wallet.events", effect.event);
+            break;
+      }
+  }
+}
