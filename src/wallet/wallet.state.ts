@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { ProcessorFactory } from './dtos/wallet.processor.factory';
+import { Transaction, TransactionType, TransactionState } from
+'@prisma/client'
 
-export enum TransactionState {
+export enum ETransactionState {
   PENDING="PENDING",
   RESERVED="RESERVED",
   PENDING_PROVIDER="PENDING_PROVIDER",
@@ -86,32 +90,56 @@ export class StateMachineEngine {
     }
 }
 
-export const repo = new Map();
 
 // Orchestrator
 @Injectable()
 export class TransactionOrchestrator {
+  
+  factory: ProcessorFactory;
+
   constructor(
       private engine: StateMachineEngine,
-    ) {}
+      private prisma: PrismaService,
+    ) {
+        this.factory = new ProcessorFactory();
+    }
 
   async handleEvent(event: TransactionEvent, tx: any) {
-      const transaction = repo.get(event.transactionId);
 
-      const result = await this.engine.handle(
-                        transaction.state,
-                        event);
+      const transaction = 
+        await this.prisma.transaction.findUnique({
+            where: { idempotencyKey: event.transactionId }
+        });
 
-      if (!result) return;
+      if (transaction) {
 
-      repo.set(transaction.id, result.nextState);
-      
-      for (const effect of result.effects) {
-          await this.executeEffect(effect, transaction.id);
+        const result = await this.engine.handle(
+                          transaction.state,
+                          event);
+
+        if (!result) return;
+
+        await this.prisma.transaction.update({
+            where: { idempotencyKey: event.transactionId },
+            data: {
+                  state: result.nextState
+            }
+        });
+        
+        for (const effect of result.effects) {
+            await this.executeEffect(effect, transaction);
+        }
       }
+    
   }
 
-  private async executeEffect(effect: SideEffect, id: string) {
+  private async executeEffect(effect: SideEffect,
+                              transaction: Transaction) {
+
+
+      const processor = 
+        this.factory.get(transaction.type)
+
       switch(effect.type) {
           case "RESERVE_FUNDS":
             // DB lock + reserve logic
@@ -120,9 +148,7 @@ export class TransactionOrchestrator {
             // Mpesa / Card API call
             break;
           case "POST_LEDGER":
-            // await this.kafka.publish("ledger.commands", {
-            //      transactionId: id, 
-            // })
+            processor?.postLedger(transaction)
             break;
           case "RELEASE_RESERVATION":
             // rollback reserved funds

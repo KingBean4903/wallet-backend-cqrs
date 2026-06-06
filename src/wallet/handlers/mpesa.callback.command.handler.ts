@@ -1,34 +1,41 @@
 import { CommandHandlerInterface } from '../interfaces/wallet.command.handler.interface';
-import { DepositCommand } from '../commands/deposit.command';
-import {Injectable } from '@nestjs/common';
-import { TransactionOrchestrator, repo } from '../wallet.state'
+import { MpesaCallbackCommand} from '../commands/callback.command';
+import { Injectable } from '@nestjs/common';
+import { TransactionOrchestrator } from '../wallet.state'
 import { randomUUID } from 'node:crypto';
-
+import { WalletUtils, ICallbackMetadata } from '../dtos/wallet.utils'
 
 @Injectable()
-export class MpesaDepositCommandHandler implements 
-    CommandHandlerInterface<DepositCommand> {
+export class MpesaCallbackCommandHandler implements 
+    CommandHandlerInterface<MpesaCallbackCommand> {
 
   constructor(
       private readonly orchestrator: TransactionOrchestrator
   ) {}
     
-  name = 'DepositCommand'
+  name = 'MpesaCallbackCommand';
 
-  async handle(command: DepositCommand) {
-    console.log(command.phoneNumber);
+  async handle(command: MpesaCallbackCommand) {
 
-    const trxnId = randomUUID();
-    const providerRef = `ws_CO_1007202409152617172396192`
+      const { 
+          checkoutRequestID,
+          merchantRequestID,
+          mpesaReceiptNumber,
+          callbackMetadata
+      } = command;
+      
+     const metadata: ICallbackMetadata = 
+       WalletUtils.extractCallbackMetadata(command);
+  
+     const processDate = WalletUtils.
+       formatProcessDate(metadata.TransactionDate);
 
-    // REQUEST PROVIDER (MPESA)
-    // TRANSACTION STATE = PENDING_PROVIDER
-    repo.set(trxnId, {
-        state: 'PENDING_PROVIDER',
-        id: trxnId,
-        amount: 5000
-    });
-
+     this.orchestrator.handleEvent(
+       { type: 'PROVIDER_CONFIRMED' , 
+                transactionId: checkoutRequestID 
+        }, {}
+     ) 
+      
   }
 }
 

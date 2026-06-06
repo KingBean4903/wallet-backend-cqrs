@@ -58,11 +58,11 @@ enum ReservationStatus {
 }
 
 enum TransactionType {
-  deposit
-  withdrawal
-  transfer
-  reversal
-  fee
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER
+  REVERSAL
+  FEE
 }
 
 enum TransactionState {
@@ -116,7 +116,7 @@ model Transaction {
   
   providerRef String?
 
-  idempotencyKey String? @unique
+  idempotencyKey String @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

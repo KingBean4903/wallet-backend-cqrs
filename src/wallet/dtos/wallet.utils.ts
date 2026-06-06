@@ -1,4 +1,5 @@
-
+import { MpesaCallbackCommand } from '../commands/callback.command'
+import { TransactionType } from '@prisma/client'
 type ResultCode = 0 | 1032;
 
 export type MPESA_KEYS= 
@@ -46,14 +47,30 @@ export type DepositResult = {
   CustomerMessage: string;
 }
 
+export type Transaction = {
+  id: string;
+  type: TransactionType;
+  state: string;
+  amount: BigInt;
+  currency: string;
+  sourceWalletId: string;
+  destinationWalletId: string;
+  providerRef: string;
+  idempotencyKey: string;
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt: Date;
+  entries: any[]
+}
+
 export class WalletUtils {
 
-    static extractCallbackMetadata(metadata: STKCallback): 
+    static extractCallbackMetadata(metadata: MpesaCallbackCommand): 
       ICallbackMetadata {
 
         let mObj;
         
-        const callback = metadata?.CallbackMetadata ?? undefined;
+        const callback = metadata?.callbackMetadata ?? undefined;
         
         if (callback) {
           for (let x of callback.Item) {
@@ -64,7 +81,10 @@ export class WalletUtils {
         return mObj;
       }
 
-  static formatProcessDate(strDate: string): Date {
+  static formatProcessDate(date: number): Date {
+
+      const strDate = date.toString();
+
       let arrDate = strDate.split(",");
       let year = strDate.slice(0,4)
       let month = strDate.slice(4,6);
@@ -100,7 +120,7 @@ export class WalletUtils {
       const MM    = `${today.getUTCMinutes()}`;
       const SS    = `${today.getUTCSeconds()}`;
 
-      const timestamp = `${today.getFullYear()}
+const timestamp = `${today.getFullYear()}
                         ${month.length > 1 ? month : `0${month}`}
                         ${day.length > 1 ? day : `0${day}`}
                         ${hours.length > 1 ? hours: `0${hours}`}

@@ -1,37 +1,27 @@
 import { CommandHandlerInterface } from '../interfaces/wallet.command.handler.interface';
 import { DepositCommand } from '../commands/deposit.command';
 import {Injectable } from '@nestjs/common';
-import { TransactionOrchestrator, repo } from '../wallet.state'
+import { TransactionOrchestrator } from '../wallet.state'
 import { randomUUID } from 'node:crypto';
 import { WalletUtils, DepositResult,
   MPESA_KEYS , AuthResponse,
   TRANSACTION_TYPE } from '../dtos/wallet.utils'
+import { PrismaService } from '../../prisma/prisma.service'
+import { 
+  Currency, TransactionType } from '@prisma/client';
 
 @Injectable()
 export class DepositCommandHandler implements 
         CommandHandlerInterface<DepositCommand> {
 
-
-
   constructor(
+      private readonly prisma: PrismaService,
       private readonly orchestrator: TransactionOrchestrator
   ) {}
     
   name = 'DepositCommand'
 
   async handle(command: DepositCommand) {
-
-    const trxnId = randomUUID();
-    const providerRef = `ws_CO_1007202409152617172396192`
-
-    // REQUEST PROVIDER (MPESA)
-    // TRANSACTION STATE = PENDING_PROVIDER
-    repo.set(trxnId, {
-        state: 'PENDING_PROVIDER',
-        id: trxnId,
-        amount: 5000
-    });
-
 
     const timestamp = WalletUtils.formatTz();
     const { amount, phoneNumber } = command;
@@ -101,12 +91,12 @@ export class DepositCommandHandler implements
     // Create transaction 
     await this.prisma.transaction.create({
           data: {
-            trxnType: TransactionType.deposit,
+            type: TransactionType.DEPOSIT,
             amount: BigInt(amount), 
             idempotencyKey: CheckoutRequestID,
-            fromAccountId: 'MPESA',
+            sourceWalletId: 'MPESA',
             state: 'PENDING_PROVIDER',
-            toAccountId: 'SETTLEMENT',
+            destinationWalletId: 'SETTLEMENT',
             currency: Currency.KES,
           }
       })

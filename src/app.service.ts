@@ -4,8 +4,8 @@ import { DepositCommand } from './wallet/commands/deposit.command';
 import { CommandBus } from './wallet/infrastructure/deposit.command.bus'
 import { Command } from './wallet/interfaces/wallet.command.interface';
 import { TransactionOrchestrator, StateMachineEngine} from './wallet/wallet.state';
-import {MpesaDepositCommandHandler } from './wallet/handlers/mpesa.callback.command.handler'
-
+import {MpesaCallbackCommandHandler } from './wallet/handlers/mpesa.callback.command.handler'
+import { PrismaService } from './prisma/prisma.service'
 @Injectable()
 export class AppService implements OnModuleInit {
 
@@ -13,10 +13,19 @@ export class AppService implements OnModuleInit {
 
   onModuleInit() {
     this.depositBus = new CommandBus();
+
     this.depositBus.register(new DepositCommandHandler(
-      new TransactionOrchestrator(new StateMachineEngine())))
-    this.depositBus.register(new MpesaDepositCommandHandler(
-      new TransactionOrchestrator(new StateMachineEngine())))
+      new PrismaService(),
+      new TransactionOrchestrator(
+        new StateMachineEngine(),
+        new PrismaService(),
+      )));
+
+    this.depositBus.register(new MpesaCallbackCommandHandler(
+      new TransactionOrchestrator(
+        new StateMachineEngine(),
+        new PrismaService(),
+      )));
   
   }
 
