@@ -9,16 +9,16 @@ export type MPESA_KEYS=
 
 export const TRANSACTION_TYPE = "CustomerPayBillOnline";
 
-type Item = {
-  Name: string, 
-  Value: string
+interface Item  {
+  Name: string; 
+  Value: string | number;
 }
 
 export interface ICallbackMetadata { 
-  Amount: string;
+  Amount: number;
   MpesaReceiptNumber: string;
   TransactionDate: number;
-  PhoneNumber: string;
+  PhoneNumber: number;
 }
 
 export interface MCallbackMetadata extends ICallbackMetadata {
@@ -26,8 +26,6 @@ export interface MCallbackMetadata extends ICallbackMetadata {
   merchantRequestId: string;
   processDate: string;
 }
-
-
 
 type CallbackMetadata = {
     Item: Item[]
@@ -71,30 +69,32 @@ export type Transaction = {
   entries: any[]
 }
 
+type keys = "Amount" | "PhoneNumber" | "TransactionDate" | "MpesaReceiptNumber"
+
 export class WalletUtils {
 
-    static pick<T extends Object, K extends keyof T>(obj:T, ...keys: K[]): Pick<T, K> {
-        const picked: Partial<Pick<T, K>> = {};
-        for (const k of keys) {
-          picked[k] = obj[k];
-        }
-        return picked as Pick<T, K>;
-    }
-
     static extractCallbackMetadata(metadata: MpesaCallbackCommand): 
-      ICallbackMetadata {
-
-        let mObj;
+    ICallbackMetadata  {
         
+        let mObj: ICallbackMetadata = {
+                Amount: 0,
+                PhoneNumber: 0,
+                TransactionDate: 0,
+                MpesaReceiptNumber: ''
+        };
+
         const callback = metadata?.callbackMetadata ?? undefined;
         
-        if (callback) {
+        if (callback !== undefined) {
           for (let x of callback.Item) {
               mObj[x.Name] = x.Value;
           }
+
+          console.log(mObj)
+          return mObj;
         }
 
-        return mObj;
+        throw new Error(`Empty callback`)
       }
 
   static formatProcessDate(date: number): Date {

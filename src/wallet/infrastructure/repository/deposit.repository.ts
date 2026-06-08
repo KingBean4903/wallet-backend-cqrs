@@ -5,13 +5,18 @@ import {
   Transaction, TransactionType,
   TransactionState } from '@prisma/client';
 import { MCallbackMetadata }  from '../../dtos/wallet.utils'
+import { PrismaService } from '../../../prisma/prisma.service'
 
 @Injectable()
 export class DepositRepo implements TransactionRepository {
 
-  private readonly prisma: PrismaClient
   
-  constructor() {}
+    private readonly SETTLEMENT_ACC = 'ecfe4c9a-b2eb-4773-9c84-263c044f2d9f';
+    private readonly MPESA_EXTERNAL = '16e6eedb-2f49-47ee-9500-6224da2d1cb6';
+
+  constructor(
+  private readonly prisma: PrismaService
+  ){}
 
   async create(trxn: Transaction) {
 
@@ -32,12 +37,12 @@ export class DepositRepo implements TransactionRepository {
                         { 
                           debit: BigInt(trxn.amount),
                           credit: BigInt(0),
-                          walletId: 'SETTLEMENT_ACCOUNT'
+                          walletId: this.SETTLEMENT_ACC
                         },
                         { 
                           debit: BigInt(0),
                           credit: BigInt(trxn.amount),
-                          walletId: 'USER_WALLET'
+                          walletId: this.MPESA_EXTERNAL
                         }
                   ]
               }
@@ -64,6 +69,8 @@ export class DepositRepo implements TransactionRepository {
 
   async saveCallback(callback: MCallbackMetadata) {
 
+     try {
+
        await this.prisma.callback.create({
             data: {
                providerRef: callback.checkoutRequestId,
@@ -79,7 +86,12 @@ export class DepositRepo implements TransactionRepository {
             } 
 
        });
-
+      } catch (error) {
+            let message;
+            if (error instanceof Error) message = error.message;
+            else message = String(error);
+            console.log(`${error.message}`)
+      }
   }
 
   async update(trxn: Transaction) {

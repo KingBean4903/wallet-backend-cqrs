@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProcessorFactory } from './dtos/wallet.processor.factory';
 import { Transaction, TransactionType, TransactionState } from
 '@prisma/client'
 import { WalletUtils, ICallbackMetadata } from './dtos/wallet.utils'
+import { PrismaClient } from '@prisma/client';
 
 export enum ETransactionState {
   PENDING="PENDING",
@@ -94,18 +95,15 @@ export class StateMachineEngine {
     }
 }
 
-
 // Orchestrator
 @Injectable()
 export class TransactionOrchestrator {
-  
-  factory: ProcessorFactory;
 
   constructor(
-      private engine: StateMachineEngine,
-    ) {
-        this.factory = new ProcessorFactory();
-    }
+    private engine: StateMachineEngine,
+    private readonly factory: ProcessorFactory,
+    private readonly prisma: PrismaService
+  ) {}
 
   async handleEvent(event: TransactionEvent, tx: any) {
 
@@ -129,6 +127,10 @@ export class TransactionOrchestrator {
             }
         });
 
+
+        console.log('Effect', result.effects)
+        console.log(`Effect Transaction ${transaction}`)
+
         
         for (const effect of result.effects) {
             await this.executeEffect(effect, transaction);
@@ -140,9 +142,10 @@ export class TransactionOrchestrator {
   private async executeEffect(effect: SideEffect,
                               transaction: Transaction) {
 
-
       const processor = 
         this.factory.get(transaction.type)
+
+      console.log(`Processor ${processor}`)
 
       switch(effect.type) {
           case "RESERVE_FUNDS":

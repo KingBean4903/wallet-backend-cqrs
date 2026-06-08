@@ -1,34 +1,69 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { DepositCommandHandler } from './wallet/handlers/deposit.command.handler' 
 import { DepositCommand } from './wallet/commands/deposit.command';
+import { MpesaCallbackCommand, ICallback } from './wallet/commands/callback.command';
 import { CommandBus } from './wallet/infrastructure/deposit.command.bus'
 import { Command } from './wallet/interfaces/wallet.command.interface';
 import { TransactionOrchestrator, StateMachineEngine} from './wallet/wallet.state';
 import {MpesaCallbackCommandHandler } from './wallet/handlers/mpesa.callback.command.handler'
-import { PrismaService } from './prisma/prisma.service'
+import { PrismaService } from './prisma/prisma.service';
+import { DepositRepo } from './wallet/infrastructure/repository/deposit.repository';
+import { ProcessorFactory } from './wallet/dtos/wallet.processor.factory';
+import {
+  DepositProcessor,
+  WithdrawalProcessor,
+  RefundProcessor,
+  TransferProcessor
+} from './wallet/interfaces/transaction.processors';
+
 @Injectable()
 export class AppService implements OnModuleInit {
 
   depositBus: CommandBus;
+  depositRepo: DepositRepo;
+  prisma: PrismaService;
 
   onModuleInit() {
     this.depositBus = new CommandBus();
+    this.prisma = new PrismaService();
+    this.depositRepo = new DepositRepo(this.prisma);
 
-    this.depositBus.register(new DepositCommandHandler(
-      new PrismaService(),
-      new TransactionOrchestrator(
-        new StateMachineEngine(),
-      )));
+    this.depositBus.register(new DepositCommandHandler(new PrismaService()));
 
     this.depositBus.register(new MpesaCallbackCommandHandler(
+      this.depositRepo,
       new TransactionOrchestrator(
         new StateMachineEngine(),
-      )));
+        new ProcessorFactory(
+          new DepositProcessor(this.depositRepo),
+          new WithdrawalProcessor(),
+          new RefundProcessor(),
+          new TransferProcessor()
+        ),
+        this.prisma
+      )
+    ));
   
   }
 
   // Mpesa Callback Handler
-  handleMpesaCallback(payload: Record<string, string>) {
+  handleMpesaCallback(payload: ICallback) {
+    
+    const { stkCallback } = payload.Body;
+
+    const {
+        CheckoutRequestID,
+        MerchantRequestID,
+        CallbackMetadata
+    } = stkCallback;
+
+
+      
+    this.depositBus.execute(new MpesaCallbackCommand(
+            CheckoutRequestID,
+            MerchantRequestID,
+           CallbackMetadata
+    ));
 
   }
 
@@ -41,5 +76,6 @@ export class AppService implements OnModuleInit {
 
       this.depositBus.execute(new DepositCommand(
       phoneNumber, amount ))
-  }
+
+       }
 }

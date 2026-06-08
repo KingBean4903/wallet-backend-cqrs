@@ -16,7 +16,9 @@ enum AccountType {
   settlement
   revenue
   external
+  merchant
 }
+
 
 enum AccountStatus {
   active
@@ -91,7 +93,7 @@ model Account {
 
 model Wallet {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  accountId String @db.Uuid
+  accountId String @db.Uuid @unique
 
   currency Currency
   status WalletStatus

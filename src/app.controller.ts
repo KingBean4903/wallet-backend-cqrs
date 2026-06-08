@@ -1,6 +1,7 @@
 import { Controller, Body, Get, Post } from '@nestjs/common';
 import { AppService } from './app.service';
 
+import type { ICallback } from './wallet/commands/callback.command';
 
 @Controller('wallet')
 export class AppController {
@@ -13,7 +14,7 @@ export class AppController {
   }
 
   @Post('v1/mpesa/callback')
-  mpesaCallback(@Body() payload: Record<string, string>) { 
+  mpesaCallback(@Body() payload: ICallback) { 
      this.appService.handleMpesaCallback(payload)
   }
 

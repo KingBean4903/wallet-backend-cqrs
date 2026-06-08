@@ -5,22 +5,19 @@ import { TransactionProcessor,
         RefundProcessor,
         WithdrawalProcessor 
 } from '../interfaces/transaction.processors';
+import { Injectable, Inject } from '@nestjs/common';
 
+@Injectable()
 export class ProcessorFactory {
 
-depositProcessor: DepositProcessor;
-withdrawalProcessor: WithdrawalProcessor;
-transferProcessor: TransferProcessor;
-  refundProcessor: RefundProcessor;
+  constructor(
+    private readonly depositProcessor: DepositProcessor,
+    private readonly withdrawalProcessor: WithdrawalProcessor,
+    private readonly refundProcessor: RefundProcessor,
+    private readonly transferProcessor: TransferProcessor
+  ) {}
 
-  constructor() {
-    this.depositProcessor = new  DepositProcessor();
-    this.withdrawalProcessor = new WithdrawalProcessor();
-    this.transferProcessor= new TransferProcessor();
-    this.refundProcessor = new RefundProcessor();
-  }
-
-  get(type: TransactionType): TransactionProcessor |null {
+  get(type: TransactionType): TransactionProcessor | null {
 
         switch(type) {
           case TransactionType.DEPOSIT:

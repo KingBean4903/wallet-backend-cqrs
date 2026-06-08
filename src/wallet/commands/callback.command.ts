@@ -1,13 +1,25 @@
 import { Command } from '../interfaces/wallet.command.interface'; 
+import { STKCallback } from '../dtos/wallet.utils'
 
-type Item = {
+interface Item  {
   Name: string;
   Value: string | number;
 }
 
-type CallbackMetadata = {
+interface CallbackMetadata  {
     Item: Item[]
 }
+
+interface IStkCallback {
+  stkCallback: STKCallback
+}
+
+
+export interface ICallback {
+  Body: IStkCallback
+}
+
+
 
 export class MpesaCallbackCommand implements Command {
   name = 'MpesaCallbackCommand'
@@ -15,6 +27,5 @@ export class MpesaCallbackCommand implements Command {
   constructor(
     readonly checkoutRequestID: string, 
     readonly merchantRequestID: string, 
-    readonly mpesaReceiptNumber: string,
     readonly callbackMetadata?: CallbackMetadata) {}
 }
