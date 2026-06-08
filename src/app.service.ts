@@ -18,13 +18,11 @@ export class AppService implements OnModuleInit {
       new PrismaService(),
       new TransactionOrchestrator(
         new StateMachineEngine(),
-        new PrismaService(),
       )));
 
     this.depositBus.register(new MpesaCallbackCommandHandler(
       new TransactionOrchestrator(
         new StateMachineEngine(),
-        new PrismaService(),
       )));
   
   }

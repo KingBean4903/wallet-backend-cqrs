@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ProcessorFactory } from './dtos/wallet.processor.factory';
 import { Transaction, TransactionType, TransactionState } from
 '@prisma/client'
+import { WalletUtils, ICallbackMetadata } from './dtos/wallet.utils'
 
 export enum ETransactionState {
   PENDING="PENDING",
@@ -17,7 +18,10 @@ export type TransactionEvent =
   | { type: "TRANSFER_REQUESTED"; transactionId: string; }
   | { type: "FUNDS_RESERVED"; transactionId: string}
   | { type: "PROVIDER_REQUESTED"; providerRef: string; transactionId: string}
-  | { type: "PROVIDER_CONFIRMED"; transactionId: string}
+  | { 
+    type: "PROVIDER_CONFIRMED"; 
+    transactionId: string; 
+  }
   | { type: "PROVIDER_FAILED"; transactionId: string }
   | { type: "COMPLETE"; transactionId: string}
   | { type: "FAIL"; transactionId: string }
@@ -99,7 +103,6 @@ export class TransactionOrchestrator {
 
   constructor(
       private engine: StateMachineEngine,
-      private prisma: PrismaService,
     ) {
         this.factory = new ProcessorFactory();
     }
@@ -125,6 +128,7 @@ export class TransactionOrchestrator {
                   state: result.nextState
             }
         });
+
         
         for (const effect of result.effects) {
             await this.executeEffect(effect, transaction);

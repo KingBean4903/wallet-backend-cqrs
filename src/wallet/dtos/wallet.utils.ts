@@ -21,6 +21,14 @@ export interface ICallbackMetadata {
   PhoneNumber: string;
 }
 
+export interface MCallbackMetadata extends ICallbackMetadata {
+  checkoutRequestId: string;
+  merchantRequestId: string;
+  processDate: string;
+}
+
+
+
 type CallbackMetadata = {
     Item: Item[]
 };
@@ -64,6 +72,14 @@ export type Transaction = {
 }
 
 export class WalletUtils {
+
+    static pick<T extends Object, K extends keyof T>(obj:T, ...keys: K[]): Pick<T, K> {
+        const picked: Partial<Pick<T, K>> = {};
+        for (const k of keys) {
+          picked[k] = obj[k];
+        }
+        return picked as Pick<T, K>;
+    }
 
     static extractCallbackMetadata(metadata: MpesaCallbackCommand): 
       ICallbackMetadata {

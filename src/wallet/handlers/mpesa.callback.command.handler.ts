@@ -3,15 +3,18 @@ import { MpesaCallbackCommand} from '../commands/callback.command';
 import { Injectable } from '@nestjs/common';
 import { TransactionOrchestrator } from '../wallet.state'
 import { randomUUID } from 'node:crypto';
-import { WalletUtils, ICallbackMetadata } from '../dtos/wallet.utils'
+import { WalletUtils, ICallbackMetadata, MCallbackMetadata } from '../dtos/wallet.utils'
+import { DepositRepo } from '../infrastructure/repository/deposit.repository';  
 
 @Injectable()
 export class MpesaCallbackCommandHandler implements 
     CommandHandlerInterface<MpesaCallbackCommand> {
 
   constructor(
-      private readonly orchestrator: TransactionOrchestrator
-  ) {}
+      private readonly orchestrator: TransactionOrchestrator,
+      private readonly trxnRepo: DepositRepo,
+  ) {
+  }
     
   name = 'MpesaCallbackCommand';
 
@@ -23,18 +26,32 @@ export class MpesaCallbackCommandHandler implements
           mpesaReceiptNumber,
           callbackMetadata
       } = command;
-      
+
      const metadata: ICallbackMetadata = 
        WalletUtils.extractCallbackMetadata(command);
   
      const processDate = WalletUtils.
        formatProcessDate(metadata.TransactionDate);
 
+     const data: MCallbackMetadata = {
+        ...metadata,
+        processDate: processDate.toString(),
+        checkoutRequestId: checkoutRequestID,
+        merchantRequestId: merchantRequestID,
+     }
+     // save callback
+     try {
+     await this.trxnRepo.saveCallback(data);
+
      this.orchestrator.handleEvent(
-       { type: 'PROVIDER_CONFIRMED' , 
-                transactionId: checkoutRequestID 
+       { 
+                type: 'PROVIDER_CONFIRMED' , 
+                transactionId: checkoutRequestID,
         }, {}
      ) 
+     } catch (error) {
+            throw new Error(`${error.message}`)
+     }
       
   }
 }

@@ -107,31 +107,31 @@ export class DepositCommandHandler implements
 
     async authenticate(): Promise<AuthResponse | undefined> {
 
-    const encoded = WalletUtils.encodeCredentials();
+        const encoded = WalletUtils.encodeCredentials();
 
-    const params = new URLSearchParams();
-    params.append("grant_type", "client_credentials");
+        const params = new URLSearchParams();
+        params.append("grant_type", "client_credentials");
 
-    const url = `${process.env.MPESA_AUTH_URL}?${params}`;
-    
-    try {
-        const response = await fetch(url, {
-          method: 'GET',
-          headers: {
-              "Authorization": `Basic ${encoded}`
-          }
-        });
+        const url = `${process.env.MPESA_AUTH_URL}?${params}`;
+        
+        try {
+            const response = await fetch(url, {
+              method: 'GET',
+              headers: {
+                  "Authorization": `Basic ${encoded}`
+              }
+            });
 
-        if (!response.ok) {
-              throw new Error('Failed to authenticate Mpesa')
+            if (!response.ok) {
+                  throw new Error('Failed to authenticate Mpesa')
+            }
+
+            const result: AuthResponse = await response.json();
+            console.log(`Auth result ${JSON.stringify(result)}`)
+            return result;
+        } catch(error) {
+            console.error(`Auth Error: ${error.message}`);
         }
-
-        const result: AuthResponse = await response.json();
-        console.log(`Auth result ${JSON.stringify(result)}`)
-        return result;
-    } catch(error) {
-        console.error(`Auth Error: ${error.message}`);
-    }
 
   }
 }

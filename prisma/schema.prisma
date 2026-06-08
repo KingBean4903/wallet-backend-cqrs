@@ -172,7 +172,7 @@ model Callback {
 
   provider String
 
-  providerRef String
+  providerRef String @unique
   payload Json
 
   processed Boolean @default(false)
