@@ -114,4 +114,71 @@ export class DepositRepo implements TransactionRepository {
       return null;
   }
 
+  async completeMpesaDeposit(idempotencyKey: string) {
+
+    console.log(`Process payment complete ,${idempotencyKey}`)
+
+    const USER_WALLET = '8e5114ca-b05b-45dd-9187-01798132bc1f'
+
+    const SETTLEMENT_ACC = 'ecfe4c9a-b2eb-4773-9c84-263c044f2d9f';
+    await this.prisma.$transaction(async (tx) => {
+
+        // Create ledger entries SETTLEMENT -> WALLET
+        // Update trxn to closed
+        // Create Outbox
+        
+     
+          const trxn = await tx.transaction.findUnique({
+                  where: { idempotencyKey: idempotencyKey } 
+          })
+
+          if (trxn !== null) {
+            
+
+          await tx.transaction.update({
+              where: {  idempotencyKey: idempotencyKey},
+              data: {
+                state: TransactionState.COMPLETED,
+                entries: {
+                    create: [
+                          { 
+                            debit: BigInt(trxn.amount),
+                            credit: BigInt(0),
+                            walletId: SETTLEMENT_ACC
+                          },
+                          { 
+                            debit: BigInt(0),
+                            credit: BigInt(trxn.amount),
+                            walletId: USER_WALLET
+                          }
+                    ]
+                }
+              }
+          });
+
+
+          await tx.outboxEvents.create({
+                data: {
+                  topic: process.env.MPESA_DEPOSIT_TOPIC as string,
+                  aggregateType: 'Transaction',
+                  aggregateId: `${idempotencyKey}`,
+                  eventType: 'DepositCompleted',
+                  status: OutboxStatus.completed,
+                  publishedAt: new Date(),
+                  payload: {
+                    transactionId: idempotencyKey as string,
+                    accountId    : USER_WALLET as string,
+                    amount       : `${trxn.amount}`,
+                    currency     : 'KES',
+                    provider     : 'MPESA',
+                    status       : 'COMPLETED'
+                  }
+                }
+          });
+
+          }
+
+  
+  })
+  }
 }

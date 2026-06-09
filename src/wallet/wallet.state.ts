@@ -22,6 +22,10 @@ export type TransactionEvent =
   | { 
     type: "PROVIDER_CONFIRMED"; 
     transactionId: string; 
+  } |
+  { 
+    type: "LEDGER_POSTED"; 
+    transactionId: string; 
   }
   | { type: "PROVIDER_FAILED"; transactionId: string }
   | { type: "COMPLETE"; transactionId: string}

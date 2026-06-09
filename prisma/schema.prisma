@@ -45,9 +45,10 @@ enum Currency {
 
 enum OutboxStatus {
   pending
-  publshed
+  published
   failed
   processing
+  completed
 }
 
 enum ReservationStatus {
@@ -197,6 +198,8 @@ model OutboxEvents {
 
   createdAt DateTime @default(now())
   publishedAt DateTime?
+
+  @@index([status, createdAt])
 }
 
 model InboxEvent { 
