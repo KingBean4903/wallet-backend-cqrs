@@ -77,6 +77,16 @@ enum TransactionState {
   FAILED
 }
 
+enum ParticipantRole {
+  source
+  destination
+
+  settlement
+  external_provider
+
+  fee
+}
+
 model Account {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
@@ -105,6 +115,17 @@ model Wallet {
   @@unique([accountId, currency])
 }
 
+model TransactionParticipant {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  transactionId String @db.Uuid
+  walletId String @db.Uuid
+
+  role ParticipantRole
+
+  transaction Transaction @relation(fields:[transactionId], references:[id])
+}
+
 model Transaction {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   type TransactionType
@@ -114,8 +135,7 @@ model Transaction {
 
   currency Currency
     
-  sourceWalletId String? @db.Uuid
-  destinationWalletId String? @db.Uuid
+  participants TransactionParticipant[]
   
   providerRef String?
 

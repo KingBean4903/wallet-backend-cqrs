@@ -5,5 +5,8 @@ export class DepositCommand implements Command {
 
   constructor(
     readonly phoneNumber: string,
+    readonly userWalletId: string,
+    readonly settlementWalletId: string,
+    readonly externalWalletId: string,
     readonly amount: string) {}
 }

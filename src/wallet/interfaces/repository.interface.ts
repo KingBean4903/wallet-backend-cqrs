@@ -1,10 +1,10 @@
 import { Transaction, TransactionState } from '@prisma/client';
-
+import { TrxnWithParticipants } from '../infrastructure/repository/deposit.repository'
 export interface TransactionRepository {
 
   findById(id: string): Promise<Transaction | null>;
 
-  create(transaction: Transaction): Promise<void>;
+  create(transaction: TrxnWithParticipants): Promise<void>;
 
   update(transaction: Transaction): Promise<void>;
 

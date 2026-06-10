@@ -26,6 +26,8 @@ export class MpesaCallbackCommandHandler implements
           callbackMetadata
       } = command;
 
+    console.log(`${command}`)
+
      const metadata: ICallbackMetadata = 
        WalletUtils.extractCallbackMetadata(command);
   
@@ -41,7 +43,7 @@ export class MpesaCallbackCommandHandler implements
 
      // save callback
      try {
-       // await this.trxnRepo.saveCallback(data);
+       await this.trxnRepo.saveCallback(data);
 
        this.orchestrator.handleEvent(
          { 

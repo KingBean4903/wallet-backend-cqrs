@@ -113,7 +113,10 @@ export class TransactionOrchestrator {
 
       const transaction = 
         await this.prisma.transaction.findUnique({
-            where: { idempotencyKey: event.transactionId }
+            where: { idempotencyKey: event.transactionId },
+             include: { 
+              participants: true
+            }
         });
 
       if (transaction) {

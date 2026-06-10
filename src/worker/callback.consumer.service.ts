@@ -20,8 +20,7 @@ export class EventsConsumerHost implements OnModuleInit {
     private orchestrator: TransactionOrchestrator
   ) {}
 
-
-  async onModuleInit() {
+async onModuleInit() {
 
       this.run()
   }
@@ -44,6 +43,7 @@ export class EventsConsumerHost implements OnModuleInit {
             // Transaction (COMPLETED0
             // WalletCreditd Outbox Event
             //
+            console.log(`Consumer running`)
             const data = message.value ?? null;
             
             if (data !== null) {

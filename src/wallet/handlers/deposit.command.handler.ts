@@ -7,7 +7,7 @@ import { WalletUtils, DepositResult,
   MPESA_KEYS , AuthResponse,
   TRANSACTION_TYPE } from '../dtos/wallet.utils'
 import { PrismaService } from '../../prisma/prisma.service'
-import { 
+import { ParticipantRole,
   Currency, TransactionType } from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
 
@@ -27,7 +27,8 @@ export class DepositCommandHandler implements
   async handle(command: DepositCommand) {
 
     const timestamp = WalletUtils.formatTz();
-    const { amount, phoneNumber } = command;
+    const { amount, phoneNumber, userWalletId, settlementWalletId, 
+    externalWalletId } = command;
     const result = await this.authenticate();
 
     if (result !== undefined) {
@@ -73,7 +74,7 @@ export class DepositCommandHandler implements
 
           const data = await response.json();
 
-          this.handlePaymentResponse(data, amount);
+          this.handlePaymentResponse(data, command);
 
         } catch(error) {
             console.log(`Payment Error: ${error.message}`)
@@ -83,26 +84,48 @@ export class DepositCommandHandler implements
   }
 
       // Process deposit response
-  async handlePaymentResponse(payload: DepositResult, amount: string) {
+  async handlePaymentResponse(payload: DepositResult, 
+                              command: DepositCommand) {
 
-    const { CheckoutRequestID, ResponseCode, CustomerMessage } = payload;
+    const { 
+      CheckoutRequestID, 
+      ResponseCode, 
+      CustomerMessage } = payload;
+
+    const { 
+      amount, 
+      phoneNumber, 
+      userWalletId, 
+      settlementWalletId, 
+      externalWalletId } = command;
 
     if (ResponseCode !== "0") {
           throw new Error(`${CustomerMessage}`)
     } 
     
-    const SETTLEMENT_ACC = 'ecfe4c9a-b2eb-4773-9c84-263c044f2d9f';
-    const MPESA_EXTERNAL = '16e6eedb-2f49-47ee-9500-6224da2d1cb6';
-
     // Create transaction 
     await this.prisma.transaction.create({
           data: {
             type: TransactionType.DEPOSIT,
             amount: BigInt(amount), 
             idempotencyKey: CheckoutRequestID,
-            sourceWalletId: MPESA_EXTERNAL,
+            participants: {
+              create: [
+                {
+                    role: ParticipantRole.external_provider,
+                    walletId: externalWalletId 
+                },
+                {
+                    role:ParticipantRole.settlement,
+                    walletId: settlementWalletId
+                },
+                {
+                    role: ParticipantRole.destination,
+                    walletId: userWalletId 
+                }
+              ]
+            },
             state: 'PENDING_PROVIDER',
-            destinationWalletId: SETTLEMENT_ACC,
             currency: Currency.KES,
           }
       })

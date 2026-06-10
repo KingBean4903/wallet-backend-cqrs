@@ -58,6 +58,8 @@ export class AppService implements OnModuleInit {
     } = stkCallback;
 
 
+    console.log(`${stkCallback}`)
+
       
     this.depositBus.execute(new MpesaCallbackCommand(
             CheckoutRequestID,
@@ -69,13 +71,18 @@ export class AppService implements OnModuleInit {
 
   handleDeposit(payload: any) {
      const {
-       fromAccountId, 
-       toAccount,
-       phoneNumber, amount, channel
+       userWalletId, 
+       settlementWalletId, 
+       externalWalletId,
+       phoneNumber, amount
       }  = payload;
 
       this.depositBus.execute(new DepositCommand(
-      phoneNumber, amount ))
+      phoneNumber,
+      userWalletId,
+      settlementWalletId,
+      externalWalletId,
+      amount ))
 
        }
 }

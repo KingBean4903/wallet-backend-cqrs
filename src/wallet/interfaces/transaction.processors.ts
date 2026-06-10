@@ -1,13 +1,13 @@
 import { Transaction } from '@prisma/client'
 import  { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service'
-import { DepositRepo } from '../infrastructure/repository/deposit.repository';
+import { DepositRepo, TrxnWithParticipants } from '../infrastructure/repository/deposit.repository';
 
 export interface TransactionProcessor {
 
   reserveFunds(txn: Transaction): Promise<void>;
   callProvider(txn: Transaction): Promise<void>;
-  postLedger(txn: Transaction): Promise<void>;
+  postLedger(txn: Transaction | TrxnWithParticipants ): Promise<void>;
   complete(txn: Transaction): Promise<void>;
 
 }
@@ -22,7 +22,7 @@ export class DepositProcessor implements
   
     async reserveFunds(txn: Transaction): Promise<void> {}
     async callProvider(txn: Transaction): Promise<void> {}
-    async postLedger(txn: Transaction): Promise<void> {
+    async postLedger(txn: TrxnWithParticipants) : Promise<void> {
        this.depositRepo.create(txn)
     }
     async complete(txn: Transaction): Promise<void> {}
