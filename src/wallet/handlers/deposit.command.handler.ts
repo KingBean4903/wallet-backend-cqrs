@@ -10,16 +10,14 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { ParticipantRole,
   Currency, TransactionType } from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
+import { withRetry } from '../libs/retry';
 
 @Injectable()
 export class DepositCommandHandler implements 
         CommandHandlerInterface<DepositCommand> {
-
-  
-  @Inject()
-  private readonly orchestrator: TransactionOrchestrator
       
-  constructor(private readonly prisma: PrismaService) {
+  constructor(private readonly prisma: PrismaService,
+             ) {
   }
     
   name = 'DepositCommand'
@@ -77,7 +75,10 @@ export class DepositCommandHandler implements
           this.handlePaymentResponse(data, command);
 
         } catch(error) {
-            console.log(`Payment Error: ${error.message}`)
+            let message;
+            if (error instanceof Error) message = error.message;
+            else message= String(error)
+            console.log(`Payment Error: ${message}`)
         }
     }
     
@@ -134,6 +135,8 @@ export class DepositCommandHandler implements
 
     async authenticate(): Promise<AuthResponse | undefined> {
 
+        return withRetry<AuthResponse>(async () => {
+
         const encoded = WalletUtils.encodeCredentials();
 
         const params = new URLSearchParams();
@@ -141,7 +144,6 @@ export class DepositCommandHandler implements
 
         const url = `${process.env.MPESA_AUTH_URL}?${params}`;
         
-        try {
             const response = await fetch(url, {
               method: 'GET',
               headers: {
@@ -156,9 +158,8 @@ export class DepositCommandHandler implements
             const result: AuthResponse = await response.json();
             console.log(`Auth result ${JSON.stringify(result)}`)
             return result;
-        } catch(error) {
-            console.error(`Auth Error: ${error.message}`);
-        }
+        }, {})
+
 
   }
 }
