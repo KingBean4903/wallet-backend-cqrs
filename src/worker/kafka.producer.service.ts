@@ -7,7 +7,7 @@ import { KAFKA_OPTIONS } from './constants';
 import type { KafkaOptions } from './interfaces/kafka.options.interface';
 import { Injectable } from '@nestjs/common';
 
-type batchId = { id: string}
+type batchId = { id: string, aggregateId: string}
 
 @Injectable()
 export class KafkaProducerService {
@@ -20,7 +20,11 @@ export class KafkaProducerService {
       this.producer = new Kafka({
           clientId: options.clientId,
           brokers: options.brokers 
-      }).producer();
+      }).producer({
+          transactionalId: 'callback-tx',
+          maxInFlightRequests: 1,
+          idempotent: true
+      });
   } 
 
   /*constructor(topic: string, producer: Producer) {
@@ -57,7 +61,11 @@ export class KafkaProducerService {
   public async sendBatch<T extends batchId[]>(messages: T) {
     const kafkaMessages: Array<Message> = messages.map((msg) => {
         return {
-            value: JSON.stringify(msg)
+            key: msg.aggregateId,
+            value: JSON.stringify(msg),
+            headers: {
+                idempotencyKey: Buffer.from(msg.aggregateId)
+            }
         }
    });
 

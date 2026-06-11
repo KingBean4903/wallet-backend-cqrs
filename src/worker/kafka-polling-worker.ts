@@ -31,7 +31,6 @@ export class KafkaPollingWorker implements OnModuleInit {
   async doWork() {
     // Fetch from prisma
     
-    console.log('doWork()');
         const current_page = 1
         const result = await this.prisma.$transaction(async (tx) => {
             
@@ -43,7 +42,6 @@ export class KafkaPollingWorker implements OnModuleInit {
             })
 
             const ids = events.map(record => record.id);
-            console.log(`Pending Ids ${JSON.stringify(ids)}`)
             
             const results = await tx.outboxEvents.updateMany({
               where: {
