@@ -10,25 +10,25 @@ import { Worker } from 'worker_threads';
 import { KafkaConsumer } from './kafka.consumer';
 import { TransactionOrchestrator, StateMachineEngine } from '../wallet/wallet.state'
 import { DepositRepo } from '../wallet/infrastructure/repository/deposit.repository'
+import { withRetry } from '../wallet/libs/retry'
 
 @Injectable()
-export class EventsConsumerHost implements OnModuleInit {
+export class EventsConsumerHost implements OnModuleInit{
 
   constructor(
-    private consumer: KafkaConsumer,
+    private kafka: KafkaConsumer,
     private depositRepo: DepositRepo,
     private orchestrator: TransactionOrchestrator
   ) {}
 
-async onModuleInit() {
-
-      this.run()
-  }
+    async onModuleInit() {
+        await this.run();
+    }
 
   async run() {
-    await this.consumer.connect();
-    await this.consumer.subscribe(); 
-    this.consumer.consumer.run({
+    await this.kafka.connect();
+    await this.kafka.subscribe(); 
+    this.kafka.consumer.run({
         eachMessage: async(messagePayload: EachMessagePayload) => {
             
             const { 
@@ -50,20 +50,11 @@ async onModuleInit() {
               const result: Record<string, string> = 
                 JSON.parse(data.toString());
 
-              console.log('Kafka Consumer' , result.aggregateId);
+              console.log(`Kafka data ${data}`)
 
-              await this.depositRepo.
-                completeMpesaDeposit(result.aggregateId);
-
-           // Call orchestrator
-          /*this.orchestrator.handleEvent({
-                type: 'LEDGER_POSTED',
-                transactionId: result.aggregateId
-            }, {}) */
-
+               await this.depositRepo.
+                     completeMpesaDeposit(result.id, result.aggregateId); 
             }
-     
-
         }
     });
 

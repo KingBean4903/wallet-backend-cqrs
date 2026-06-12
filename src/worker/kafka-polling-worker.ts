@@ -2,6 +2,9 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { KafkaProducerService } from './kafka.producer.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OutboxStatus } from '@prisma/client'
+import { withRetry } from '../wallet/libs/retry';
+
+
 @Injectable()
 export class KafkaPollingWorker implements OnModuleInit { 
 
@@ -37,7 +40,10 @@ export class KafkaPollingWorker implements OnModuleInit {
             const events = await tx.outboxEvents.findMany({
                 where: { status: 'pending' },
                 take: 10,
-                select: { id: true, aggregateId: true  },
+                select: { 
+                  id: true, 
+                  aggregateId: true
+                },
                 orderBy: { createdAt: 'asc' }
             })
 
@@ -53,18 +59,21 @@ export class KafkaPollingWorker implements OnModuleInit {
             return events;
         });
 
-        try {
-            await this.kafka.sendBatch(result);
+        this.publishEvents(result);
 
-            await this.markEventsAsPublished(result);
+        
+  }
 
-        } catch(error) {
-
-           let message;
-           if (error instanceof Error) message = error.message
-           else message = String(error)
-            console.log(`Polling error ${message}`)
-        }
+  async publishEvents(messages: Record<"id" | "aggregateId", string>[]) {
+            try {
+                await this.kafka.sendBatch(messages);
+                await this.markEventsAsPublished(messages);
+            } catch(error) {
+                 let message;
+                 if (error instanceof Error) message = error.message
+                 else message = String(error)
+                 console.log(`Polling error ${message}`)
+            }
   }
 
   async markEventsAsPublished<T extends {id: string}[]>(events: T) {
@@ -81,5 +90,4 @@ export class KafkaPollingWorker implements OnModuleInit {
         })
     })
   }
-
 }

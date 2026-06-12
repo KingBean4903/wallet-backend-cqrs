@@ -16,6 +16,7 @@ import {
   TransferProcessor
 } from './wallet/interfaces/transaction.processors';
 import { RedisService } from './redis/redis.service'
+import { KafkaProducerService } from './worker/kafka.producer.service'
 
 @Injectable()
 export class AppService implements OnModuleInit {
@@ -27,7 +28,14 @@ export class AppService implements OnModuleInit {
   onModuleInit() {
     this.depositBus = new CommandBus();
     this.prisma = new PrismaService();
-    this.depositRepo = new DepositRepo(this.prisma);
+    this.depositRepo = new DepositRepo(
+      this.prisma,
+      new KafkaProducerService({
+          clientId: 'dlq.processor',
+          brokers: ['localhost:9092'],
+          topic: 'mpesa.trxn.dlq'
+      })
+    );
 
     this.depositBus.register(
       new DepositCommandHandler(

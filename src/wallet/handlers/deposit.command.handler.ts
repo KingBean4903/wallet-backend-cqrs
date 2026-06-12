@@ -32,6 +32,7 @@ export class DepositCommandHandler implements
     const key = process.env.MPESA_ACCESS_KEY as string;
 
     await this.createTrxn(command);
+
     let access_token: string | null | undefined;
 
     const timestamp = WalletUtils.formatTz();
@@ -149,6 +150,8 @@ export class DepositCommandHandler implements
         if (error instanceof Error) message = error.message;
         else message = String(error);
         console.log(message)
+
+        throw new Error(`Transaction exists`)
     }
   }
 

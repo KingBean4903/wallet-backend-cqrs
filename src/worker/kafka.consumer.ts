@@ -31,21 +31,13 @@ export class KafkaConsumer {
 
   
   async connect() {
-      try {
-            await this.consumer.connect();
-      } catch(err) {
-            console.log(`COnsumer connect error: ${err}`);
-      }
-  }
+        await this.consumer.connect();
+       }
 
   async subscribe() {
-      try {
-            await this.consumer.subscribe({ topic: this.topic, fromBeginning: true });
-      } catch(err) {
-            console.log(`COnsumer connect error: ${err}`);
+        await this.consumer.subscribe({ 
+              topic: this.topic, 
+              fromBeginning: true 
+            });
       }
-  }
-
-
-
 }

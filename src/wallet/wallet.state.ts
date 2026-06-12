@@ -112,8 +112,8 @@ export class TransactionOrchestrator {
   async handleEvent(event: TransactionEvent, tx: any) {
 
       const transaction = 
-        await this.prisma.transaction.findUnique({
-            where: { idempotencyKey: event.transactionId },
+        await this.prisma.transaction.findFirst({
+            where: { providerRef: event.transactionId },
              include: { 
               participants: true
             }
@@ -128,7 +128,7 @@ export class TransactionOrchestrator {
         if (!result) return;
 
         await this.prisma.transaction.update({
-            where: { idempotencyKey: event.transactionId },
+            where: { id : transaction .id},
             data: {
                   state: result.nextState
             }

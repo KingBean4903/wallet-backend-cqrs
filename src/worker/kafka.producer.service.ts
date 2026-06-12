@@ -26,7 +26,7 @@ export class KafkaProducerService {
           idempotent: true
       });
   } 
-
+  
   /*constructor(topic: string, producer: Producer) {
       this.topic = topic;
       this.producer = producer;
@@ -50,16 +50,25 @@ export class KafkaProducerService {
     }
   }
 
-  public async send(key: string, value: string) {
+  public async send(key: string, value: Record<string, string>) {
     await this.producer.send({
         topic: this.topic,
         messages: [{
-            key: key, value: value }]
+            key: key, 
+            value: JSON.stringify(value),
+            headers: {
+                idempotencyKey: Buffer.from(value.idempotencyKey)
+            }
+
+        }]
     })
   }
 
   public async sendBatch<T extends batchId[]>(messages: T) {
+
     const kafkaMessages: Array<Message> = messages.map((msg) => {
+
+
         return {
             key: msg.aggregateId,
             value: JSON.stringify(msg),
@@ -78,10 +87,9 @@ export class KafkaProducerService {
         topicMessages: [topicMsgs],
         acks: -1
     }
-
+    
     await this.producer.sendBatch(batch)
-
-  }
+   }
 
   public async disconnect() {
       await this.producer.disconnect();

@@ -55,7 +55,7 @@ export class MpesaCallbackCommandHandler implements
             let message;
             if (error instanceof Error) message = error.message;
             else message = String(error);
-            console.log(`${error.message}`)
+            console.log(`${message}`)
      }
       
   }

@@ -32,25 +32,27 @@ export async function withRetry<T>(
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 
-    console.log(`Attempts ${attempt}`)
 
       try {
+
+      console.log(`Attempts b4 fail: ${attempt}`)
           return fn();
       } catch(error) {
          lastError = error;
          if (attempt === maxAttempts) break;
+
+        console.log(`Attempts: at fail ${attempt}`)
 
         const expo = Math.min(capMs, baseDelayMs * 2 ** (attempt - 1));
         const jittered = Math.random() * expo;
         const hint = retryAfterMs(error);
         const delayMs = hint !== null ? Math.max(jittered, hint)  : jittered;
 
+        console.log(`Sleeping`)
         await sleep(delayMs)
-
-
       }
-
+      
+        console.log(`Loop ${attempt}`)
     }
-
     throw lastError;
   }

@@ -1,11 +1,13 @@
 import { TransactionRepository  } from '../../interfaces/repository.interface';
 import { Injectable } from '@nestjs/common';
-import { Prisma,
+import { Prisma, Callback,
   PrismaClient, OutboxStatus, ParticipantRole,
   Transaction, TransactionType, TransactionParticipant,
   TransactionState } from '@prisma/client';
 import { MCallbackMetadata }  from '../../dtos/wallet.utils'
 import { PrismaService } from '../../../prisma/prisma.service'
+import { KafkaProducerService } from '../../../worker/kafka.producer.service'
+import { withDBRetry } from '../../libs/db.retry'
 
 export type TrxnWithParticipants = 
     Prisma.TransactionGetPayload<{
@@ -18,68 +20,73 @@ export type TrxnWithParticipants =
 export class DepositRepo implements TransactionRepository {
 
   constructor(
-  private readonly prisma: PrismaService
+  private readonly prisma: PrismaService,
+  private kafka: KafkaProducerService
   ){}
 
   async create(trxn: TrxnWithParticipants) {
+    
+    await withDBRetry(async () => {
 
-    await this.prisma.$transaction(async (tx) => {
+      await this.prisma.$transaction(async (tx) => {
 
-        const callback= await tx.callback.findUnique({
-            where : { providerRef: trxn.idempotencyKey },
-        });
+          if (trxn.providerRef != null) {
 
-        if (callback !== null) {
-  
-        const wallets = this.extractWallets(trxn)
+          const callback= await tx.callback.findUnique({
+              where : { providerRef: trxn.providerRef},
+          });
 
-        await tx.transaction.update({
-            where: {  idempotencyKey: trxn.idempotencyKey},
-            data: {
-              state: TransactionState.PROCESSING,
-              entries: {
-                  create: [
-                      { 
-                        debit: BigInt(trxn.amount),
-                        credit: BigInt(0),
-                        walletId: wallets[ParticipantRole.settlement]
-                      },
-                      { 
-                        debit: BigInt(0),
-                        credit: BigInt(trxn.amount),
-                        walletId: wallets[ParticipantRole.external_provider]
-                      }
-                  ]
-              }
-            }
-        });
+          if (callback !== null) {
+    
+          const wallets = this.extractWallets(trxn)
 
-       
-        await tx.outboxEvents.create({
+          await tx.transaction.update({
+              where: {  idempotencyKey: trxn.idempotencyKey},
               data: {
-                topic: process.env.MPESA_DEPOSIT_TOPIC as string,
-                aggregateType: 'Transaction',
-                aggregateId: `${callback.providerRef}`,
-                payload: callback,
-                eventType: 'deposit',
-                status: OutboxStatus.pending,
+                state: TransactionState.PROCESSING,
+                entries: {
+                    create: [
+                        { 
+                          debit: BigInt(trxn.amount),
+                          credit: BigInt(0),
+                          walletId: wallets[ParticipantRole.settlement]
+                        },
+                        { 
+                          debit: BigInt(0),
+                          credit: BigInt(trxn.amount),
+                          walletId: wallets[ParticipantRole.external_provider]
+                        }
+                    ]
+                }
               }
-        });
+          });
 
-        }
+         
+          await tx.outboxEvents.create({
+                data: {
+                  topic: process.env.MPESA_DEPOSIT_TOPIC as string,
+                  aggregateType: 'Transaction',
+                  aggregateId: `${trxn.idempotencyKey}`,
+                  payload: callback,
+                  eventType: 'deposit',
+                  status: OutboxStatus.pending,
+                }
+          });
 
-    })
+          }
+          }
+
+      })
+
+    }, {})
     
   }
 
   async saveCallback(callback: MCallbackMetadata) {
 
-
-    
-
-     try {
-
-       await this.prisma.callback.create({
+    await withDBRetry(async () => {
+   
+        await this.prisma.callback.create({
             data: {
                providerRef: callback.checkoutRequestId,
                provider: 'MPESA',
@@ -94,13 +101,13 @@ export class DepositRepo implements TransactionRepository {
             } 
 
        });
-      } catch (error) {
-            let message;
-            if (error instanceof Error) message = error.message;
-            else message = String(error);
-            console.log(`${error.message}`)
-      }
+
+    },            {})
+    
+
   }
+
+
 
   async update(trxn: Transaction) {
 
@@ -128,67 +135,71 @@ export class DepositRepo implements TransactionRepository {
       return null;
   }
 
-  async completeMpesaDeposit(idempotencyKey: string) {
+  async completeMpesaDeposit(id: string, idempotencyKey: string) {
 
-    console.log(`Process payment complete ,${idempotencyKey}`)
+    console.log(`Process payment complete: ${idempotencyKey}`);
 
-    await this.prisma.$transaction(async (tx) => {
+          withDBRetry(async () => {
 
-        // Create ledger entries SETTLEMENT -> WALLET
-        // Update trxn to closed
-        // Create Outbox
-        
-        const trxn = await this.findByIdempotency(idempotencyKey);
+          await this.prisma.$transaction(async (tx) => {
 
-        if (trxn !== null) {
-            
-          const wallets = this.extractWallets(trxn)
+              // Create ledger entries SETTLEMENT -> WALLET
+              // Update trxn to closed
+              // Create Outbox
+              
+              const trxn = await this.findByIdempotency(idempotencyKey);
 
-          await tx.transaction.update({
-              where: {  idempotencyKey: idempotencyKey},
-              data: {
-                state: TransactionState.COMPLETED,
-                entries: {
-                    create: [
-                          { 
-                            debit: BigInt(trxn.amount),
-                            credit: BigInt(0),
-                            walletId: wallets[ParticipantRole.settlement]
-                          },
-                          { 
-                            debit: BigInt(0),
-                            credit: BigInt(trxn.amount),
-                            walletId: wallets[ParticipantRole.destination]                         
-                          }
-                    ]
+              if (trxn !== null) {
+                  
+                const wallets = this.extractWallets(trxn)
+
+                await tx.transaction.update({
+                    where: {  idempotencyKey: idempotencyKey},
+                    data: {
+                      state: TransactionState.COMPLETED,
+                      entries: {
+                          create: [
+                                { 
+                                  debit: BigInt(trxn.amount),
+                                  credit: BigInt(0),
+                                  walletId: wallets[ParticipantRole.settlement]
+                                },
+                                { 
+                                  debit: BigInt(0),
+                                  credit: BigInt(trxn.amount),
+                                  walletId: wallets[ParticipantRole.destination]                         
+                                }
+                          ]
+                      }
+                    }
+                });
+
+
+                await tx.outboxEvents.create({
+                      data: {
+                        topic: process.env.MPESA_DEPOSIT_TOPIC as string,
+                        aggregateType: 'Transaction',
+                        aggregateId: `${idempotencyKey}`,
+                        eventType: 'DepositCompleted',
+                        status: OutboxStatus.completed,
+                        publishedAt: new Date(),
+                        payload: {
+                          transactionId: trxn.idempotencyKey as string,
+                          accountId    : wallets[ParticipantRole.destination] as string,
+                          amount       : `${trxn.amount}`,
+                          currency     : 'KES',
+                          provider     : 'MPESA',
+                          status       : 'COMPLETED'
+                        }
+                      }
+                });
                 }
-              }
-          });
+        })
+  }, {})
 
 
-          await tx.outboxEvents.create({
-                data: {
-                  topic: process.env.MPESA_DEPOSIT_TOPIC as string,
-                  aggregateType: 'Transaction',
-                  aggregateId: `${idempotencyKey}`,
-                  eventType: 'DepositCompleted',
-                  status: OutboxStatus.completed,
-                  publishedAt: new Date(),
-                  payload: {
-                    transactionId: idempotencyKey as string,
-                    accountId    : wallets[ParticipantRole.destination]as string,
-                    amount       : `${trxn.amount}`,
-                    currency     : 'KES',
-                    provider     : 'MPESA',
-                    status       : 'COMPLETED'
-                  }
-                }
-          });
 
-          }
 
-  
-  })
   }
 
 

@@ -10,6 +10,6 @@ async function bootstrap() {
       allowedHeaders: 'Content-Type, Accept, Idempotency-Key',
       exposedHeaders: 'Idempotency-Key'
   })
-  await app.listen(process.env.PORT ?? 3500);
+  await app.listen(process.env.PORT ?? 4500);
 }
 bootstrap();
