@@ -32,7 +32,7 @@ export class AppService implements OnModuleInit {
     this.depositBus.register(
       new DepositCommandHandler(
         new RedisService(),
-        new PrismaService()));
+        this.prisma));
 
     this.depositBus.register(new MpesaCallbackCommandHandler(
       this.depositRepo,
