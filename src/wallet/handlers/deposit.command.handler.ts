@@ -7,31 +7,60 @@ import { WalletUtils, DepositResult,
   MPESA_KEYS , AuthResponse,
   TRANSACTION_TYPE } from '../dtos/wallet.utils'
 import { PrismaService } from '../../prisma/prisma.service'
-import { ParticipantRole,
-  Currency, TransactionType } from '@prisma/client';
+import { 
+  ParticipantRole,
+  Currency,
+  TransactionType } from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
 import { withRetry } from '../libs/retry';
+import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
+import { RedisService } from '../../redis/redis.service'
 
 @Injectable()
 export class DepositCommandHandler implements 
         CommandHandlerInterface<DepositCommand> {
       
-  constructor(private readonly prisma: PrismaService,
-             ) {
-  }
+
+  constructor(
+    private redis: RedisService,
+    private readonly prisma: PrismaService) {}
     
   name = 'DepositCommand'
 
   async handle(command: DepositCommand) {
 
+    const key = process.env.MPESA_ACCESS_KEY as string;
+
+    await this.createTrxn(command);
+    let access_token: string | null | undefined;
+
     const timestamp = WalletUtils.formatTz();
-    const { amount, phoneNumber, userWalletId, settlementWalletId, 
-    externalWalletId } = command;
-    const result = await this.authenticate();
+    const { 
+      amount,
+      phoneNumber, 
+      userWalletId, 
+      settlementWalletId, 
+      externalWalletId,
+      idempotencyKey
+    } = command;
 
-    if (result !== undefined) {
+      if (await this.redis.get(key) !== null)
+      {
+          access_token = await this.redis.get(key) ?? null;
+      } else {
+          const result = await this.authenticate() ?? null;
+            
+        if (result) {
+        await this.redis.set(key, 
+                             result.access_token,  
+                             Number(result.expires_in))
+          }
+      }
 
-        const {access_token } = result;
+    // access_token request
+
+    if (access_token) {
+
         const password_encoded = WalletUtils.encodePasskey(timestamp);
 
         const mHeaders = new Headers();
@@ -54,9 +83,10 @@ export class DepositCommandHandler implements
 
         console.log(JSON.stringify(body))
 
-        const url = process.env.MPESA_STK_URL as string;
 
-        try {
+        let data = await withRetry<DepositResult>(async () => {
+
+          const url = process.env.MPESA_STK_URL as string;
 
           const response = await fetch(url, {
               method: 'POST',
@@ -64,70 +94,82 @@ export class DepositCommandHandler implements
               headers: mHeaders
           })
 
-          if (!response.ok) {
-              const errorBody = await response.text();
-
-              throw new Error(`Mpesa payment request failed ${errorBody}`)
-          }
-
           const data = await response.json();
 
-          this.handlePaymentResponse(data, command);
+          return data;
 
-        } catch(error) {
-            let message;
-            if (error instanceof Error) message = error.message;
-            else message= String(error)
-            console.log(`Payment Error: ${message}`)
-        }
+        }, {})
+
+        this.handlePaymentResponse(data, idempotencyKey);
     }
     
   }
 
-      // Process deposit response
+  // Create Trxn
+  async createTrxn(command: DepositCommand) {
+
+    const {
+          idempotencyKey,
+          externalWalletId,
+          settlementWalletId,
+          userWalletId,
+          amount
+    } = command;
+    
+    // Create transaction 
+    //
+    try {
+      await this.prisma.transaction.create({
+            data: {
+              type: TransactionType.DEPOSIT,
+              amount: BigInt(amount), 
+              idempotencyKey: idempotencyKey,
+              participants: {
+                create: [
+                  {
+                      role: ParticipantRole.external_provider,
+                      walletId: externalWalletId 
+                  },
+                  {
+                      role:ParticipantRole.settlement,
+                      walletId: settlementWalletId
+                  },
+                  {
+                      role: ParticipantRole.destination,
+                      walletId: userWalletId 
+                  }
+                ]
+              },
+              state: 'PENDING_PROVIDER',
+              currency: Currency.KES,
+            }
+        })
+    } catch (error) {
+        let message;
+        if (error instanceof Error) message = error.message;
+        else message = String(error);
+        console.log(message)
+    }
+  }
+
+      // Process MPESA response
   async handlePaymentResponse(payload: DepositResult, 
-                              command: DepositCommand) {
+                              idempotencyKey: string) {
 
     const { 
       CheckoutRequestID, 
       ResponseCode, 
       CustomerMessage } = payload;
 
-    const { 
-      amount, 
-      phoneNumber, 
-      userWalletId, 
-      settlementWalletId, 
-      externalWalletId } = command;
-
     if (ResponseCode !== "0") {
           throw new Error(`${CustomerMessage}`)
     } 
     
     // Create transaction 
-    await this.prisma.transaction.create({
+    await this.prisma.transaction.update({
+          where: { idempotencyKey: idempotencyKey },
           data: {
-            type: TransactionType.DEPOSIT,
-            amount: BigInt(amount), 
-            idempotencyKey: CheckoutRequestID,
-            participants: {
-              create: [
-                {
-                    role: ParticipantRole.external_provider,
-                    walletId: externalWalletId 
-                },
-                {
-                    role:ParticipantRole.settlement,
-                    walletId: settlementWalletId
-                },
-                {
-                    role: ParticipantRole.destination,
-                    walletId: userWalletId 
-                }
-              ]
-            },
-            state: 'PENDING_PROVIDER',
-            currency: Currency.KES,
+            providerRef: CheckoutRequestID,
           }
       })
   }
@@ -150,10 +192,6 @@ export class DepositCommandHandler implements
                   "Authorization": `Basic ${encoded}`
               }
             });
-
-            if (!response.ok) {
-                  throw new Error('Failed to authenticate Mpesa')
-            }
 
             const result: AuthResponse = await response.json();
             console.log(`Auth result ${JSON.stringify(result)}`)

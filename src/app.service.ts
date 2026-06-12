@@ -15,6 +15,7 @@ import {
   RefundProcessor,
   TransferProcessor
 } from './wallet/interfaces/transaction.processors';
+import { RedisService } from './redis/redis.service'
 
 @Injectable()
 export class AppService implements OnModuleInit {
@@ -28,7 +29,10 @@ export class AppService implements OnModuleInit {
     this.prisma = new PrismaService();
     this.depositRepo = new DepositRepo(this.prisma);
 
-    this.depositBus.register(new DepositCommandHandler(new PrismaService()));
+    this.depositBus.register(
+      new DepositCommandHandler(
+        new RedisService(),
+        new PrismaService()));
 
     this.depositBus.register(new MpesaCallbackCommandHandler(
       this.depositRepo,
@@ -69,12 +73,15 @@ export class AppService implements OnModuleInit {
 
   }
 
-  handleDeposit(payload: any) {
+  handleDeposit(payload: Omit<DepositCommand, "IdempotencyKey">,
+                idempotencyKey: string) {
+
      const {
        userWalletId, 
        settlementWalletId, 
        externalWalletId,
-       phoneNumber, amount
+       phoneNumber, amount,
+      
       }  = payload;
 
       this.depositBus.execute(new DepositCommand(
@@ -82,7 +89,10 @@ export class AppService implements OnModuleInit {
       userWalletId,
       settlementWalletId,
       externalWalletId,
-      amount ))
+      amount,
+      idempotencyKey))
 
        }
+
+              
 }

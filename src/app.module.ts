@@ -5,11 +5,15 @@ import { DepositModule } from './wallet/deposit.module';
 import { PrismaModule } from './prisma/prisma.module' 
 import { ConfigModule } from '@nestjs/config'
 import {  KafkaModule } from './worker/kafka.module';
+import { CacheModule } from '@nestjs/cache-manager';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
   imports: [
+    CacheModule.register(),
     PrismaModule,
     DepositModule, 
+    RedisModule,
     ConfigModule.forRoot({
         isGlobal: true
     }),

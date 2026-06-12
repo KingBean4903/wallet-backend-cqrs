@@ -8,5 +8,6 @@ export class DepositCommand implements Command {
     readonly userWalletId: string,
     readonly settlementWalletId: string,
     readonly externalWalletId: string,
-    readonly amount: string) {}
+    readonly amount: string,
+    readonly idempotencyKey: string) {}
 }

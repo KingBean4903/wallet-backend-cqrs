@@ -1,7 +1,9 @@
-import { Controller, Body, Get, Post } from '@nestjs/common';
+import { Controller, Body,
+  Get, Headers , Post } from '@nestjs/common';
 import { AppService } from './app.service';
 
 import type { ICallback } from './wallet/commands/callback.command';
+import { DepositCommand } from './wallet/commands/deposit.command';
 
 @Controller('wallet')
 export class AppController {
@@ -9,8 +11,12 @@ export class AppController {
   constructor(private readonly appService: AppService) {}
 
   @Post('v1/deposit')
-  deposit(@Body() payload: any){
-    return this.appService.handleDeposit(payload);
+  deposit(@Body() payload: Omit<DepositCommand, "IdempotencyKey">, 
+          @Headers('Idempotency-Key') idempotencyKey: string ){
+
+
+    return this.appService.handleDeposit(payload, 
+                                         idempotencyKey);
   }
 
   @Post('v1/mpesa/callback')

@@ -28,26 +28,29 @@ export async function withRetry<T>(
     const baseDelayMs = opts.baseMs ?? 10_000;
     const capMs = opts.capMs ?? 30_000;
 
+    let lastError: unknown;
+
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 
-      console.log(`Attempts ${attempt}`)
+    console.log(`Attempts ${attempt}`)
 
       try {
           return fn();
       } catch(error) {
+         lastError = error;
          if (attempt === maxAttempts) break;
 
-          const expo = Math.min(capMs, baseDelayMs * 2 ** (attempt - 1));
-          const jittered = Math.random() * expo;
-          const hint = retryAfterMs(error);
-          const delayMs = hint !== null ? Math.max(jittered, hint)  : jittered;
+        const expo = Math.min(capMs, baseDelayMs * 2 ** (attempt - 1));
+        const jittered = Math.random() * expo;
+        const hint = retryAfterMs(error);
+        const delayMs = hint !== null ? Math.max(jittered, hint)  : jittered;
 
-          await sleep(delayMs)
+        await sleep(delayMs)
 
 
       }
 
     }
 
-    throw new Error(`Authentication Error`)
-}
+    throw lastError;
+  }
