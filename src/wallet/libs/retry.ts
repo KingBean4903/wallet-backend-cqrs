@@ -1,3 +1,8 @@
+export class NonRetryableError extends Error {
+  constructor(public cause: unknown) {
+        super('non-retryable')
+  }
+}
 
 async function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
@@ -7,6 +12,8 @@ type RetryOptions = {
   baseMs: number;
   capMs: number;
   factor: number;
+  error: unknown;
+  shouldRetry: (err: unknown) => boolean;
 }
 
 const retryAfterMs = (err: unknown): number | null => {
@@ -19,6 +26,21 @@ const retryAfterMs = (err: unknown): number | null => {
 }
 
 
+const defaultShouldRetry = (err: unknown): boolean => {
+  
+    if (err instanceof NonRetryableError) return false;
+    const code = (err as {code? : string})?.code;
+
+    console.log(`Error code ${code}`)
+    if (code && ["ECONNRESET","ECONNREFUSED","ETIMEDOUT","EAI_AGAIN"]
+        .includes(code)) return true;
+
+    const status = (err as {status?:number})?.status;
+    if (status && [408, 429, 500, 502, 503, 504].includes(status)) return true;
+    return false;
+}
+
+
 export async function withRetry<T>(
   fn: () => Promise<T>,
   opts: Partial<RetryOptions> = {},
@@ -27,6 +49,7 @@ export async function withRetry<T>(
     const maxAttempts = opts.maxAttempts ?? 5;
     const baseDelayMs = opts.baseMs ?? 10_000;
     const capMs = opts.capMs ?? 30_000;
+    const shouldRetry = opts.shouldRetry ?? defaultShouldRetry;
 
     let lastError: unknown;
 
@@ -34,12 +57,12 @@ export async function withRetry<T>(
 
 
       try {
-
       console.log(`Attempts b4 fail: ${attempt}`)
-          return fn();
+      return fn();
       } catch(error) {
          lastError = error;
          if (attempt === maxAttempts) break;
+         if (!shouldRetry(error)) throw error;
 
         console.log(`Attempts: at fail ${attempt}`)
 

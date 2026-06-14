@@ -77,6 +77,7 @@ export const transitions:
             effects: []
         }
     },
+    [TransactionState.CANCELLED]: {},
     [TransactionState.COMPLETED]: {},
     [TransactionState.FAILED]: {}
 }

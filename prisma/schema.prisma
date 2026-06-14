@@ -71,10 +71,11 @@ enum TransactionType {
 enum TransactionState {
   PENDING
   RESERVED
-  PENDING_PROVIDER
+  PENDING_PROVIDER  
   PROCESSING
   COMPLETED
   FAILED
+  CANCELLED
 }
 
 enum ParticipantRole {
@@ -146,7 +147,13 @@ model Transaction {
 
   completedAt DateTime?
 
+  recon_attempts BigInt @default(0)
+  last_recon_at DateTime?
+
   entries LedgerEntry[]
+
+
+  @@index([state, createdAt])
 }
 
 model Reservation {

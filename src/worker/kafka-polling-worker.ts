@@ -15,7 +15,7 @@ export class KafkaPollingWorker implements OnModuleInit {
 
   constructor(
     private prisma: PrismaService,
-    private kafka: KafkaProducerService
+    private kafka: KafkaProducerService  
   ) {}
 
   async fetchOutboxEvents() {
@@ -66,8 +66,16 @@ export class KafkaPollingWorker implements OnModuleInit {
 
   async publishEvents(messages: Record<"id" | "aggregateId", string>[]) {
             try {
-                await this.kafka.sendBatch(messages);
-                await this.markEventsAsPublished(messages);
+                const events = messages.map(one => {
+                                            
+                            return { 
+                              ...one,
+                              "eventType" : "CallbackOutboxEvent",
+                              "source"  : "database"
+                               }
+                })
+                await this.kafka.sendBatch(events);
+                await this.markEventsAsPublished(events);
             } catch(error) {
                  let message;
                  if (error instanceof Error) message = error.message
@@ -81,7 +89,7 @@ export class KafkaPollingWorker implements OnModuleInit {
     await this.prisma.$transaction(async (tx) => {
         
         const ids = events.map(record => record.id);
-        console.log(`markEventsAsPublished ${JSON.stringify(ids)}`)
+        // console.log(`markEventsAsPublished ${JSON.stringify(ids)}`)
 
         const results = await tx.outboxEvents.updateMany({
           where :{

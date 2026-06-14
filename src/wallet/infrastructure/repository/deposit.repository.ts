@@ -8,6 +8,7 @@ import { MCallbackMetadata }  from '../../dtos/wallet.utils'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { KafkaProducerService } from '../../../worker/kafka.producer.service'
 import { withDBRetry } from '../../libs/db.retry'
+import { WalletUtils } from '../../dtos/wallet.utils'
 
 export type TrxnWithParticipants = 
     Prisma.TransactionGetPayload<{
@@ -21,7 +22,6 @@ export class DepositRepo implements TransactionRepository {
 
   constructor(
   private readonly prisma: PrismaService,
-  private kafka: KafkaProducerService
   ){}
 
   async create(trxn: TrxnWithParticipants) {
@@ -74,21 +74,23 @@ export class DepositRepo implements TransactionRepository {
           });
 
           }
-          }
-
+        }
       })
-
     }, {})
     
   }
 
-  async saveCallback(callback: MCallbackMetadata) {
+  async saveCallback(callback: Partial<MCallbackMetadata>) {
+
+    const checkoutRequestId = callback.checkoutRequestId;
 
     await withDBRetry(async () => {
+
+      if (checkoutRequestId) {
    
         await this.prisma.callback.create({
             data: {
-               providerRef: callback.checkoutRequestId,
+               providerRef: checkoutRequestId,
                provider: 'MPESA',
                payload: {
                checkoutRequestId: callback.checkoutRequestId,
@@ -101,6 +103,7 @@ export class DepositRepo implements TransactionRepository {
             } 
 
        });
+      }
 
     },            {})
     
@@ -116,8 +119,8 @@ export class DepositRepo implements TransactionRepository {
   async findById(id: string) { return null}
 
   async findByIdempotency(id: string): Promise<TrxnWithParticipants | null> {
-    const trxn = await this.prisma.transaction.findUnique({
-                    where: { idempotencyKey: id},
+    const trxn = await this.prisma.transaction.findFirst({
+                    where: { providerRef: id},
                     include: { participants: true } 
             })
     return trxn;
@@ -135,9 +138,9 @@ export class DepositRepo implements TransactionRepository {
       return null;
   }
 
-  async completeMpesaDeposit(id: string, idempotencyKey: string) {
+  async completeMpesaDeposit(providerRef: string) {
 
-    console.log(`Process payment complete: ${idempotencyKey}`);
+    console.log(`Process payment complete: ${providerRef}`);
 
           withDBRetry(async () => {
 
@@ -147,14 +150,14 @@ export class DepositRepo implements TransactionRepository {
               // Update trxn to closed
               // Create Outbox
               
-              const trxn = await this.findByIdempotency(idempotencyKey);
+              const trxn = await this.findByIdempotency(providerRef);
 
               if (trxn !== null) {
                   
                 const wallets = this.extractWallets(trxn)
 
                 await tx.transaction.update({
-                    where: {  idempotencyKey: idempotencyKey},
+                    where: {  id: trxn.id},
                     data: {
                       state: TransactionState.COMPLETED,
                       entries: {
@@ -179,7 +182,7 @@ export class DepositRepo implements TransactionRepository {
                       data: {
                         topic: process.env.MPESA_DEPOSIT_TOPIC as string,
                         aggregateType: 'Transaction',
-                        aggregateId: `${idempotencyKey}`,
+                        aggregateId: `${providerRef}`,
                         eventType: 'DepositCompleted',
                         status: OutboxStatus.completed,
                         publishedAt: new Date(),
@@ -196,10 +199,6 @@ export class DepositRepo implements TransactionRepository {
                 }
         })
   }, {})
-
-
-
-
   }
 
 

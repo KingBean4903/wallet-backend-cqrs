@@ -12,6 +12,15 @@ import { TransactionOrchestrator, StateMachineEngine } from '../wallet/wallet.st
 import { DepositRepo } from '../wallet/infrastructure/repository/deposit.repository'
 import { withRetry } from '../wallet/libs/retry'
 
+interface Response {
+  eventType: string;
+  source: string;
+  idempotencyKey: string;
+  providerRef: string;
+  id: string;
+  aggregateId: string;
+}
+
 @Injectable()
 export class EventsConsumerHost implements OnModuleInit{
 
@@ -50,10 +59,24 @@ export class EventsConsumerHost implements OnModuleInit{
               const result: Record<string, string> = 
                 JSON.parse(data.toString());
 
-              console.log(`Kafka data ${data}`)
+              console.log(`Kafka data `, JSON.parse(data.toString()));
 
-               await this.depositRepo.
-                     completeMpesaDeposit(result.id, result.aggregateId); 
+                let res = data as Partial<Response>;
+                console.log(`Res data `, JSON.stringify(result))
+              if (result.eventType === "ProviderConfirmed") {
+
+                console.log(`Calling provider confirmed`)
+                if (result.idempotencyKey) {
+
+                     await this.depositRepo.
+                     completeMpesaDeposit(result.idempotencyKey);
+                }
+
+              } else if(result.eventType === "CallbackOutboxEvent") {
+                  
+                    await this.depositRepo.
+                      saveCallback(result);
+              }
             }
         }
     });

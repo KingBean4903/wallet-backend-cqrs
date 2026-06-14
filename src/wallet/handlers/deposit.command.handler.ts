@@ -8,32 +8,169 @@ import { WalletUtils, DepositResult,
   TRANSACTION_TYPE } from '../dtos/wallet.utils'
 import { PrismaService } from '../../prisma/prisma.service'
 import { 
-  ParticipantRole,
+  ParticipantRole, TransactionState,
   Currency,
   TransactionType } from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
 import { withRetry } from '../libs/retry';
 import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import { RedisService } from '../../redis/redis.service'
+import { Cron } from '@nestjs/schedule';
+
+import { KafkaProducerService } from '../../worker/kafka.producer.service';
+
+type PendingTRXN = {
+  providerRef : string | null;
+  id: string;
+  idempotencyKey: string;
+}
+
+type QueryTRXNResult = {
+  ResponseCode: string;
+  ResponseDescription: string;
+  MerchantRequestID: string;
+  CheckoutRequestID: string;
+  ResultCode: string;
+  RequestDesc: string;
+}
 
 @Injectable()
 export class DepositCommandHandler implements 
         CommandHandlerInterface<DepositCommand> {
-      
+    
+  name = 'DepositCommand';
 
   constructor(
     private redis: RedisService,
+    private readonly kafka: KafkaProducerService,
     private readonly prisma: PrismaService) {}
     
-  name = 'DepositCommand'
+
+  // Cronjob to cleanup TRXN : PENDING_PROVIDER
+  @Cron('*/5 * * * *')
+  async handlePendigTrxn() {
+
+
+        const pTxns = await this.prisma.transaction.findMany({
+                  where: { 
+                        state: TransactionState.PENDING_PROVIDER,
+                        createdAt: {
+                            lte: new Date()
+                        }
+                  },
+                  select : {
+                    providerRef: true,
+                    idempotencyKey: true,
+                    id: true,
+                  }, 
+                  take: 5
+        });
+
+      for (let x of pTxns) {
+
+          console.log(`Cron job trxn ${JSON.stringify(x.providerRef)}`)
+          
+          await this.qPendingMpesa(x)
+          
+      }
+  }
+
+  // Query MPESA API trx status
+  async qPendingMpesa(trxn: Partial<PendingTRXN>) {
+
+
+      if (trxn.providerRef) {
+
+      const timestamp = WalletUtils.formatTz();
+      const password_encoded = WalletUtils.encodePasskey(timestamp);
+      const access_token = await this.getAccessToken();
+
+      console.log(`Access token ${access_token}`)
+
+      const mHeaders = new Headers();
+      mHeaders.append("Authorization", `Bearer ${access_token}`);
+      mHeaders.append("Content-Type", "application/json");
+
+
+        console.log(`ProvierRef not null ${JSON.stringify(trxn.providerRef)}`)
+
+        const body = {
+            "BusinessShortCode": "174379",
+            "Password": password_encoded,
+            "Timestamp": timestamp,
+            "CheckoutRequestID": `${trxn.providerRef}`
+        }
+
+          const data = await withRetry<QueryTRXNResult>(async () => {
+            const url = process.env.MPESA_TRXN_STATUS_QUERY_URL as string;
+
+            const response = await fetch(url, {
+                method: 'POST',
+                body: JSON.stringify(body),
+                headers: mHeaders
+            })
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                  if (data["errorCode"] === "404.001.03") {
+                      throw new Error(data["errorMessage"])
+                  }
+            }
+
+            console.log(`Checking request : ${JSON.stringify(data)}`)
+            return data;
+
+          }, {})
+  
+          if (data.ResultCode !== "0") {
+            this.cleanup(data)
+          } else {
+            // Emit kafka callback event
+            console.log(`Cleanup kafka event ${data.CheckoutRequestID}`)
+            this.kafka.send(data.CheckoutRequestID, {
+              "eventType": "ProviderConfirmed",
+              "source" : "reconciliation",
+              "idempotencyKey": data.CheckoutRequestID,
+              "providerRef": data.CheckoutRequestID
+            })
+          }
+  
+      }
+  }
+
+
+  // Cleanup incomplete Trxns
+  async cleanup(data: QueryTRXNResult) {
+
+    await this.prisma.$transaction(async (tx) => {
+
+       const trxn = await tx.transaction.findFirst({
+                where: { providerRef: data.CheckoutRequestID },
+                select: { id: true }
+        })
+
+        if (trxn) {
+
+        await tx.transaction.update({ 
+            where: { id : trxn.id },
+            data: {
+                    state: TransactionState.CANCELLED
+                }
+        })
+        }
+
+    })
+      
+     
+  }
+
 
   async handle(command: DepositCommand) {
 
     const key = process.env.MPESA_ACCESS_KEY as string;
 
     await this.createTrxn(command);
-
-    let access_token: string | null | undefined;
 
     const timestamp = WalletUtils.formatTz();
     const { 
@@ -45,23 +182,9 @@ export class DepositCommandHandler implements
       idempotencyKey
     } = command;
 
-      if (await this.redis.get(key) !== null)
-      {
-          access_token = await this.redis.get(key) ?? null;
-      } else {
-          const result = await this.authenticate() ?? null;
-            
-        if (result) {
-        await this.redis.set(key, 
-                             result.access_token,  
-                             Number(result.expires_in))
-          }
-      }
+    const access_token = await this.getAccessToken();
 
     // access_token request
-
-    if (access_token) {
-
         const password_encoded = WalletUtils.encodePasskey(timestamp);
 
         const mHeaders = new Headers();
@@ -82,8 +205,6 @@ export class DepositCommandHandler implements
           "CallBackURL" : process.env.MPESA_CALLBACK_URL as string 
       }
 
-        console.log(JSON.stringify(body))
-
 
         let data = await withRetry<DepositResult>(async () => {
 
@@ -99,11 +220,46 @@ export class DepositCommandHandler implements
 
           return data;
 
-        }, {})
+        }, {
+              
+        })
 
         this.handlePaymentResponse(data, idempotencyKey);
-    }
+  }
+
+  // Check if KEY is in redis
+  async ifExists(): Promise<boolean> { 
+        let isFalse = false;
+        const key = process.env.MPESA_ACCESS_TOKEN_KEY as string;
+        try {
+               isFalse = (await this.redis.exists(key)) == 1
+               return isFalse;
+        } catch(err: unknown) {
+              return isFalse;
+        }
+        return isFalse;
+  }
+
+  // Check access_token in redis
+  async getAccessToken() {
     
+    let access_token: string;
+
+    const key = process.env.MPESA_ACCESS_TOKEN_KEY as string;
+    
+    if(await this.ifExists()) {
+      access_token = await this.redis.get(key) ?? '';
+    } else {
+      const result = await this.authenticate();
+
+      await this.redis.set(key, 
+                           result.access_token, 
+                           Number(result.expires_in));
+      access_token = result.access_token;
+    }
+  
+    return access_token;
+
   }
 
   // Create Trxn
@@ -178,7 +334,7 @@ export class DepositCommandHandler implements
   }
 
 
-    async authenticate(): Promise<AuthResponse | undefined> {
+    async authenticate() {
 
         return withRetry<AuthResponse>(async () => {
 
@@ -195,6 +351,10 @@ export class DepositCommandHandler implements
                   "Authorization": `Basic ${encoded}`
               }
             });
+
+            if (!response.ok) {
+                  throw new Error(`Mpesa Authentication error`)
+            }
 
             const result: AuthResponse = await response.json();
             console.log(`Auth result ${JSON.stringify(result)}`)

@@ -24,26 +24,31 @@ export class AppService implements OnModuleInit {
   depositBus: CommandBus;
   depositRepo: DepositRepo;
   prisma: PrismaService;
+  kafka: KafkaProducerService;
 
   onModuleInit() {
     this.depositBus = new CommandBus();
     this.prisma = new PrismaService();
     this.depositRepo = new DepositRepo(
-      this.prisma,
-      new KafkaProducerService({
-          clientId: 'dlq.processor',
-          brokers: ['localhost:9092'],
-          topic: 'mpesa.trxn.dlq'
-      })
+      this.prisma
     );
+
+    this.kafka = new KafkaProducerService({
+          clientId: 'callback.processor',
+          brokers: ['localhost:9092'],
+          topic: 'callback.outbox.events'
+    });
+    
 
     this.depositBus.register(
       new DepositCommandHandler(
         new RedisService(),
+        this.kafka,
         this.prisma));
 
     this.depositBus.register(new MpesaCallbackCommandHandler(
       this.depositRepo,
+      this.kafka,
       new TransactionOrchestrator(
         new StateMachineEngine(),
         new ProcessorFactory(

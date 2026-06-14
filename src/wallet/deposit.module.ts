@@ -16,7 +16,8 @@ import {
   RefundProcessor
 } from './interfaces/transaction.processors';
 import { KafkaProducerService } from '../worker/kafka.producer.service'
-import {  KafkaModule } from '../worker/kafka.module';
+import { KafkaModule } from '../worker/kafka.module';
+
 @Module({
   imports: [
     PrismaModule,
@@ -24,7 +25,7 @@ import {  KafkaModule } from '../worker/kafka.module';
         topic: 'callback.outbox.events',
         clientId: 'callback.processor',
         brokers:  ['localhost:9092']
-    })
+    }),
   ],
   exports: [
     DepositCommand, 

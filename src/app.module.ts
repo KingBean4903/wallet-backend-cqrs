@@ -7,11 +7,13 @@ import { ConfigModule } from '@nestjs/config'
 import {  KafkaModule } from './worker/kafka.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { RedisModule } from './redis/redis.module';
+import { ScheduleModule } from '@nestjs/schedule'
 
 @Module({
   imports: [
     CacheModule.register(),
     PrismaModule,
+    ScheduleModule.forRoot(),
     DepositModule, 
     RedisModule,
     ConfigModule.forRoot({

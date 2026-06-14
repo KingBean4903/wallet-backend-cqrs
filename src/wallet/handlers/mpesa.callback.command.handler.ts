@@ -5,14 +5,20 @@ import { TransactionOrchestrator } from '../wallet.state'
 import { randomUUID } from 'node:crypto';
 import { WalletUtils, ICallbackMetadata, MCallbackMetadata } from '../dtos/wallet.utils'
 import { DepositRepo } from '../infrastructure/repository/deposit.repository';  
-import { Inject } from '@nestjs/common';
+import { Inject , OnModuleInit } from '@nestjs/common';
+import { KafkaProducerService } from '../../worker/kafka.producer.service';
 
 @Injectable()
 export class MpesaCallbackCommandHandler implements 
-    CommandHandlerInterface<MpesaCallbackCommand> {
+    CommandHandlerInterface<MpesaCallbackCommand>, OnModuleInit {
+
+  async onModuleInit() {
+        this.kafka.connect();
+  }
 
   constructor(
     private readonly trxnRepo: DepositRepo,
+    private readonly kafka: KafkaProducerService,
     private readonly orchestrator: TransactionOrchestrator
   ){}
 
@@ -26,7 +32,7 @@ export class MpesaCallbackCommandHandler implements
           callbackMetadata
       } = command;
 
-    console.log(`${command}`)
+      console.log(`${command}`)
 
      const metadata: ICallbackMetadata = 
        WalletUtils.extractCallbackMetadata(command);
@@ -43,19 +49,29 @@ export class MpesaCallbackCommandHandler implements
 
      // save callback
      try {
-       await this.trxnRepo.saveCallback(data);
+
+       await this.kafka.send(checkoutRequestID,
+                             {
+                               "eventType": "ProviderConfirmed",
+                               "source"  : "callback",
+                               "providerRef" : checkoutRequestID,
+                               "idempotencyKey": checkoutRequestID,
+                               "payload": JSON.stringify(data)
+                             })
+
+       // await this.trxnRepo.saveCallback(data);
 
        this.orchestrator.handleEvent(
          { 
-                  type: 'PROVIDER_CONFIRMED' , 
-                  transactionId: checkoutRequestID,
+            type: 'PROVIDER_CONFIRMED' , 
+            transactionId: checkoutRequestID,
           }, {}
        ) 
      } catch (error) {
             let message;
             if (error instanceof Error) message = error.message;
             else message = String(error);
-            console.log(`${message}`)
+            console.log(`Callback handling : ${message}`)
      }
       
   }

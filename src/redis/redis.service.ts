@@ -29,6 +29,11 @@ export class RedisService {
       }
   }
 
+  async exists(key: string) {
+        
+    return await this.client.exists(key);
+  }
+
   async del(key: string) {
       await this.client.del(key);
   }
