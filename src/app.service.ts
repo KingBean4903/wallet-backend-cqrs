@@ -18,6 +18,10 @@ import {
 import { RedisService } from './redis/redis.service'
 import { KafkaProducerService } from './worker/kafka.producer.service'
 
+import { withRetry } from './wallet/libs/retry'
+
+
+
 @Injectable()
 export class AppService implements OnModuleInit {
 
@@ -27,6 +31,8 @@ export class AppService implements OnModuleInit {
   kafka: KafkaProducerService;
 
   onModuleInit() {
+
+
     this.depositBus = new CommandBus();
     this.prisma = new PrismaService();
     this.depositRepo = new DepositRepo(
@@ -62,6 +68,8 @@ export class AppService implements OnModuleInit {
     ));
   
   }
+
+
 
   // Mpesa Callback Handler
   handleMpesaCallback(payload: ICallback) {

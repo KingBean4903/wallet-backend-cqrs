@@ -4,14 +4,14 @@ export class NonRetryableError extends Error {
   }
 }
 
-async function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms))
-}
+
 type RetryOptions = {
   maxAttempts: number;
   baseMs: number;
   capMs: number;
+  signal: AbortSignal;
   factor: number;
+  deadlineMs: number;
   error: unknown;
   shouldRetry: (err: unknown) => boolean;
 }
@@ -23,6 +23,26 @@ const retryAfterMs = (err: unknown): number | null => {
     if (Number.isFinite(seconds)) return seconds * 1000;
     const date = Date.parse(header);
     return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+
+  return new Promise((resolve, reject) => {
+
+      if (signal?.aborted) return reject(signal.reason);
+
+      const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+      }, ms)
+
+      const onAbort = () => {
+            clearTimeout(timer);
+            reject(signal!.reason);
+      };
+
+      signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 
@@ -40,9 +60,14 @@ const defaultShouldRetry = (err: unknown): boolean => {
     return false;
 }
 
+type Attempt = {
+      attempt: number;
+      signal: AbortSignal;
+}
+
 
 export async function withRetry<T>(
-  fn: () => Promise<T>,
+  fn: (a: Attempt) => Promise<T>,
   opts: Partial<RetryOptions> = {},
 ): Promise<T> {
 
@@ -51,14 +76,23 @@ export async function withRetry<T>(
     const capMs = opts.capMs ?? 30_000;
     const shouldRetry = opts.shouldRetry ?? defaultShouldRetry;
 
+     const deadline = opts.deadlineMs
+              ? AbortSignal.timeout(opts.deadlineMs)
+              : null;
+
+      const signal: AbortSignal = deadline && opts.signal
+                    ? AbortSignal.any([opts.signal, deadline])
+                    : (deadline ?? opts.signal ?? new AbortController().signal);
+
+
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-
+      
+      if (signal.aborted) throw signal.reason;
 
       try {
-      console.log(`Attempts b4 fail: ${attempt}`)
-      return fn();
+      return await fn({ attempt, signal});
       } catch(error) {
          lastError = error;
          if (attempt === maxAttempts) break;
@@ -72,10 +106,10 @@ export async function withRetry<T>(
         const delayMs = hint !== null ? Math.max(jittered, hint)  : jittered;
 
         console.log(`Sleeping`)
-        await sleep(delayMs)
+        await sleep(delayMs, signal)
       }
       
         console.log(`Loop ${attempt}`)
     }
     throw lastError;
-  }
+}
