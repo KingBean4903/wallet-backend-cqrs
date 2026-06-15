@@ -84,7 +84,6 @@ export class DepositRepo implements TransactionRepository {
 
     const checkoutRequestId = callback.checkoutRequestId;
 
-    await withDBRetry(async () => {
 
       if (checkoutRequestId) {
    
@@ -105,8 +104,7 @@ export class DepositRepo implements TransactionRepository {
        });
       }
 
-    },            {})
-    
+                   
 
   }
 
@@ -138,11 +136,7 @@ export class DepositRepo implements TransactionRepository {
       return null;
   }
 
-  async completeMpesaDeposit(providerRef: string) {
-
-    console.log(`Process payment complete: ${providerRef}`);
-
-          withDBRetry(async () => {
+  async completeMpesaDeposit(providerRef: string) {  
 
           await this.prisma.$transaction(async (tx) => {
 
@@ -198,8 +192,9 @@ export class DepositRepo implements TransactionRepository {
                 });
                 }
         })
-  }, {})
-  }
+  
+
+}
 
 
 

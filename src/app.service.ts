@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Inject } from '@nestjs/common';
 import { DepositCommandHandler } from './wallet/handlers/deposit.command.handler' 
 import { DepositCommand } from './wallet/commands/deposit.command';
 import { MpesaCallbackCommand, ICallback } from './wallet/commands/callback.command';
@@ -28,11 +28,12 @@ export class AppService implements OnModuleInit {
   depositBus: CommandBus;
   depositRepo: DepositRepo;
   prisma: PrismaService;
+
+
+  @Inject()
   kafka: KafkaProducerService;
 
   onModuleInit() {
-
-
     this.depositBus = new CommandBus();
     this.prisma = new PrismaService();
     this.depositRepo = new DepositRepo(
@@ -52,9 +53,9 @@ export class AppService implements OnModuleInit {
         this.kafka,
         this.prisma));
 
-    this.depositBus.register(new MpesaCallbackCommandHandler(
+    this.depositBus.register(
+      new MpesaCallbackCommandHandler(
       this.depositRepo,
-      this.kafka,
       new TransactionOrchestrator(
         new StateMachineEngine(),
         new ProcessorFactory(
@@ -66,6 +67,8 @@ export class AppService implements OnModuleInit {
         this.prisma
       )
     ));
+
+    
   
   }
 

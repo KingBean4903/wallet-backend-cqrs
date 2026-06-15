@@ -3,18 +3,45 @@ import { Prisma,
   Transaction, TransactionType, TransactionParticipant,
   TransactionState } from '@prisma/client';
 
-async function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms))
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+
+  return new Promise((resolve, reject) => {
+
+      if (signal?.aborted) return reject(signal.reason);
+
+      const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+      }, ms)
+
+      const onAbort = () => {
+            clearTimeout(timer);
+            reject(signal!.reason);
+      };
+
+      signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
-type RetryOptions =  {
+type RetryOptions = {
   maxAttempts: number;
   baseMs: number;
   capMs: number;
+  signal: AbortSignal;
+  factor: number;
+  deadlineMs: number;
+  error: unknown;
+  shouldRetry: (err: unknown) => boolean;
 }
 
-const shouldRetry = (error : unknown): boolean => {
-  if (error instanceof Prisma.PrismaClientKnownRequestError) return false;
+type Attempt = {
+      attempt: number;
+      signal: AbortSignal;
+}
+
+const defaultShouldRetry = (error : unknown): boolean => {
+
   const code = (error as {  code? : string })?.code;
 
   if (code && 
@@ -28,23 +55,32 @@ const shouldRetry = (error : unknown): boolean => {
 }
 
 export async function withDBRetry<T>(
-  fn: () => Promise<T>,
-  opts: Partial<RetryOptions>,
+  fn: (a: Attempt) => Promise<T>,
+  opts: Partial<RetryOptions> = {},
 ): Promise<T> {
 
     const maxAttempts = opts.maxAttempts ?? 5;
     const baseDelayMs = opts.baseMs ?? 10_000;
     const capMs = opts.capMs ?? 30_000;
+    const shouldRetry = opts.shouldRetry ?? defaultShouldRetry;
+
+     const deadline = opts.deadlineMs
+              ? AbortSignal.timeout(opts.deadlineMs)
+              : null;
+
+      const signal: AbortSignal = deadline && opts.signal
+                    ? AbortSignal.any([opts.signal, deadline])
+                    : (deadline ?? opts.signal ?? new AbortController().signal);
+
 
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-
+      
+      if (signal.aborted) throw signal.reason;
 
       try {
-
-      console.log(`Attempts b4 fail: ${attempt}`)
-          return fn();
+      return await fn({ attempt, signal});
       } catch(error) {
          lastError = error;
          if (attempt === maxAttempts) break;
@@ -54,15 +90,13 @@ export async function withDBRetry<T>(
 
         const expo = Math.min(capMs, baseDelayMs * 2 ** (attempt - 1));
         const jittered = Math.random() * expo;
+        const delayMs =  jittered;
 
         console.log(`Sleeping`)
-        await sleep(jittered)
+        await sleep(delayMs, signal)
       }
       
         console.log(`Loop ${attempt}`)
     }
-
-
     throw lastError;
-
-  }
+}

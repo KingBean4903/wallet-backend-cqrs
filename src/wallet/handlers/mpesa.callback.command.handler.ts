@@ -10,17 +10,24 @@ import { KafkaProducerService } from '../../worker/kafka.producer.service';
 
 @Injectable()
 export class MpesaCallbackCommandHandler implements 
-    CommandHandlerInterface<MpesaCallbackCommand>, OnModuleInit {
+    CommandHandlerInterface<MpesaCallbackCommand> {
 
-  async onModuleInit() {
-        this.kafka.connect();
-  }
+  @Inject()
+  kafka: KafkaProducerService;
 
   constructor(
     private readonly trxnRepo: DepositRepo,
-    private readonly kafka: KafkaProducerService,
     private readonly orchestrator: TransactionOrchestrator
-  ){}
+  ){
+      this.kafka = new KafkaProducerService({
+          clientId: 'callback.processor',
+          brokers: ['localhost:9092'],
+          topic: 'callback.outbox.events'
+    });
+
+    this.kafka.connect();
+
+  }
 
   name = 'MpesaCallbackCommand';
 
@@ -59,8 +66,7 @@ export class MpesaCallbackCommandHandler implements
                                "payload": JSON.stringify(data)
                              })
 
-       // await this.trxnRepo.saveCallback(data);
-
+       // Emit ProvderConfirmed Event
        this.orchestrator.handleEvent(
          { 
             type: 'PROVIDER_CONFIRMED' , 
