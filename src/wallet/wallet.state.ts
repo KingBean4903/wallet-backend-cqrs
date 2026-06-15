@@ -104,11 +104,22 @@ export class StateMachineEngine {
 @Injectable()
 export class TransactionOrchestrator {
 
-  constructor(
-    private engine: StateMachineEngine,
-    private readonly factory: ProcessorFactory,
+    @Inject()
+    private engine: StateMachineEngine;
+
+    @Inject()
+    private readonly factory: ProcessorFactory;
+
+    @Inject()
     private readonly prisma: PrismaService
-  ) {}
+
+
+  constructor(
+  ) {
+    this.engine = new StateMachineEngine();
+    this.factory = new ProcessorFactory();
+    this.prisma = new PrismaService();
+  }
 
   async handleEvent(event: TransactionEvent, tx: any) {
 

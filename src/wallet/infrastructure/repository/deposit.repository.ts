@@ -1,5 +1,5 @@
 import { TransactionRepository  } from '../../interfaces/repository.interface';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { Prisma, Callback,
   PrismaClient, OutboxStatus, ParticipantRole,
   Transaction, TransactionType, TransactionParticipant,
@@ -20,9 +20,13 @@ export type TrxnWithParticipants =
 @Injectable()
 export class DepositRepo implements TransactionRepository {
 
+  @Inject()
+  private readonly prisma: PrismaService;
+
   constructor(
-  private readonly prisma: PrismaService,
-  ){}
+  ){
+        this.prisma = new PrismaService();
+  }
 
   async create(trxn: TrxnWithParticipants) {
     

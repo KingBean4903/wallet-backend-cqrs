@@ -40,10 +40,20 @@ export class DepositCommandHandler implements
     
   name = 'DepositCommand';
 
-  constructor(
-    private redis: RedisService,
-    private readonly kafka: KafkaProducerService,
-    private readonly prisma: PrismaService) {}
+    @Inject()
+    private redis: RedisService;
+
+    @Inject()
+    private readonly kafka: KafkaProducerService;
+    
+    @Inject()
+    private readonly prisma: PrismaService;
+
+
+  constructor() {
+    this.redis = new RedisService();
+    this.prisma = new PrismaService();
+  }
     
 
   // Cronjob to cleanup TRXN : PENDING_PROVIDER

@@ -15,10 +15,21 @@ export class MpesaCallbackCommandHandler implements
   @Inject()
   kafka: KafkaProducerService;
 
+  @Inject()
+   private readonly trxnRepo: DepositRepo;
+
+   @Inject()
+  private readonly orchestrator: TransactionOrchestrator;
+
+
+
   constructor(
-    private readonly trxnRepo: DepositRepo,
-    private readonly orchestrator: TransactionOrchestrator
-  ){
+     ){
+
+      this.trxnRepo = new DepositRepo();
+      
+      this.orchestrator= new TransactionOrchestrator();
+
       this.kafka = new KafkaProducerService({
           clientId: 'callback.processor',
           brokers: ['localhost:9092'],

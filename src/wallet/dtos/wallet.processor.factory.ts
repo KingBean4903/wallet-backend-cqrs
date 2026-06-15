@@ -10,12 +10,26 @@ import { Injectable, Inject } from '@nestjs/common';
 @Injectable()
 export class ProcessorFactory {
 
+    @Inject()
+    private readonly depositProcessor: DepositProcessor;
+
+    @Inject()
+    private readonly withdrawalProcessor: WithdrawalProcessor;
+    
+    @Inject()
+    private readonly refundProcessor: RefundProcessor;
+
+    @Inject()
+    private readonly transferProcessor: TransferProcessor;
+
   constructor(
-    private readonly depositProcessor: DepositProcessor,
-    private readonly withdrawalProcessor: WithdrawalProcessor,
-    private readonly refundProcessor: RefundProcessor,
-    private readonly transferProcessor: TransferProcessor
-  ) {}
+        ) {
+  this.depositProcessor = new DepositProcessor();
+        this.withdrawalProcessor = new WithdrawalProcessor();
+        this.refundProcessor= new RefundProcessor();
+        this.transferProcessor= new TransferProcessor();
+
+        }
 
   get(type: TransactionType): TransactionProcessor | null {
 

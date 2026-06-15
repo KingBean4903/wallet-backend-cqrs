@@ -1,5 +1,5 @@
 import { Transaction } from '@prisma/client'
-import  { Injectable } from '@nestjs/common';
+import  { Injectable, Inject } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service'
 import { DepositRepo, TrxnWithParticipants } from '../infrastructure/repository/deposit.repository';
 
@@ -16,9 +16,13 @@ export interface TransactionProcessor {
 export class DepositProcessor implements 
   TransactionProcessor {
 
-  constructor(
+    @Inject()
   private readonly depositRepo: DepositRepo
-  ){}
+
+  constructor(
+  ){
+        this.depositRepo = new DepositRepo();
+  }
   
     async reserveFunds(txn: Transaction): Promise<void> {}
     async callProvider(txn: Transaction): Promise<void> {}
