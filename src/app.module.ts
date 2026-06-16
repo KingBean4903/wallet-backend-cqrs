@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DepositModule } from './wallet/deposit.module';
@@ -8,6 +8,7 @@ import {  KafkaModule } from './worker/kafka.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { RedisModule } from './redis/redis.module';
 import { ScheduleModule } from '@nestjs/schedule'
+import { CallbackGuard } from './guards/callback.guard';
 
 @Module({
   imports: [
@@ -26,6 +27,6 @@ import { ScheduleModule } from '@nestjs/schedule'
     })
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService,  CallbackGuard],
 })
-export class AppModule {}
+export class AppModule  { }

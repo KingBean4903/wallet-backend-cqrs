@@ -79,46 +79,9 @@ services:
       sleep 10 &&
       PGPASSWORD=prisma psql -h postgres -U postgres -d postgres -f /sql/init/001-system-accounts.sql && 
       PGPASSWORD=prisma psql -h postgres -U postgres -d postgres -f /sql/init/003-users.sql &&
-      PGPASSWORD=prisma psql -h postgres -U postgres -d postgres -f /sql/init/002-wallets.sql
+      PGPASSWORD=prisma psql -h postgres -U postgres -d postgres -f /sql/init/002-wallets.sql &&
+      PGPASSWORD=prisma psql -h postgres -U postgres -d postgres -f /sql/init/004-constraints.sql 
       "
-
-#  migrate:
-#    build:
-#      context: .
-#      dockerfile: apps/health/Dockerfile
-#    environment:
-#      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?schema=public
- #   command: npx prisma migrate deploy --schema=prisma/schema.prisma
- #   depends_on:
- #     postgres:
- #       condition: service_healthy
-
-#  vouch-auth:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#    ports:
-#      - "3000:3000"
-#    environment:
-#      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_HOST}/${POSTGRES_DB}?schema=public
-#     - REDIS_PORT=${REDIS_PORT}
-#     - REDIS_HOST=${REDIS_HOST_DOCKER}
-#     - REDIS_USER=${REDIS_USER}
-#     - REDIS_URL=redis://${REDIS_USER}:${REDIS_PASSWORD}@${REDIS_HOST}:${REDIS_PORT}
-#     - REDIS_PASSWORD=${REDIS_PASSWORD}
-#   depends_on:
-#     redis:
-#       condition: service_healthy
-#     postgres:
-#       condition: service_healthy
-#    healthcheck:
-#      test: ["CMD", "wget", "-q0-", "http://localhost:3000/health"]
-#      interval: 30s
-#      timeout: 10s
-#      retries: 3
-#      start_period: 30s
-#    restart: unless-stopped
-    
 
 volumes:
   postgres_data:

@@ -12,15 +12,12 @@ import { withRetry } from './wallet/libs/retry'
 @Injectable()
 export class AppService implements OnModuleInit {
 
-
   depositBus: CommandBus = new CommandBus();
 
   onModuleInit() {
     this.depositBus.register( new DepositCommandHandler());
     this.depositBus.register( new MpesaCallbackCommandHandler());
   }
-
-
 
   // Mpesa Callback Handler
   handleMpesaCallback(payload: ICallback) {
