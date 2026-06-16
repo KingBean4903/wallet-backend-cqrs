@@ -29,7 +29,14 @@ export class KafkaProducerService {
       this.topic = options.topic;
       this.producer = new Kafka({
           clientId: options.clientId,
-          brokers: options.brokers 
+          brokers: options.brokers ,
+          retry :{
+              retries: options.retries,
+              factor: options.factor,
+              initialRetryTime: options.initialRetryTime,
+              maxRetryTime: options.maxRetryTime,
+              multiplier: options.multiplier
+          }
       }).producer({
           transactionalId: 'callback-tx',
           maxInFlightRequests: 1,

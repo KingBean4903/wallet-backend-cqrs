@@ -33,7 +33,12 @@ export class MpesaCallbackCommandHandler implements
       this.kafka = new KafkaProducerService({
           clientId: 'callback.processor',
           brokers: ['localhost:9092'],
-          topic: 'callback.outbox.events'
+          topic: 'callback.outbox.events',
+          retries: 3,
+          factor: 2,
+          initialRetryTime: 500,
+          maxRetryTime: 30000,
+          multiplier: 2
     });
 
     this.kafka.connect();

@@ -23,7 +23,14 @@ import { CallbackGuard } from './guards/callback.guard';
     KafkaModule.register({
         topic: 'callback.outbox.events',
         clientId: 'callback.processor',
-        brokers:  ['localhost:9092']
+        brokers:  ['localhost:9092'],
+        retry: {
+            retries: 3,
+            factor: 2,
+            initialRetryTime: 500,
+            maxRetryTime: 30000,
+            multiplier: 2
+        }
     })
   ],
   controllers: [AppController],

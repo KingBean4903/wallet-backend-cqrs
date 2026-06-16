@@ -18,10 +18,19 @@ import {
 } from '../wallet/interfaces/transaction.processors';
 import { DepositRepo } from '../wallet/infrastructure/repository/deposit.repository'
 
+interface KafkaRetry {
+    retries: number;
+    factor:number;
+    initialRetryTime: number;
+    maxRetryTime: number;
+    multiplier: number;
+}
+
 export interface KafkaInitOptions {
   topic: string;
   brokers: string[];
   clientId: string;
+  retry: KafkaRetry
 }
 
 @Module({
