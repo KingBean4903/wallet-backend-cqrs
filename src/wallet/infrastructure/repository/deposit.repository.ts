@@ -140,7 +140,7 @@ export class DepositRepo implements TransactionRepository {
       return null;
   }
 
-  async completeMpesaDeposit(providerRef: string) {  
+  async completeMpesaDeposit(payload: Record<string, string>) {  
 
           await this.prisma.$transaction(async (tx) => {
 
@@ -148,7 +148,8 @@ export class DepositRepo implements TransactionRepository {
               // Update trxn to closed
               // Create Outbox
               
-              const trxn = await this.findByIdempotency(providerRef);
+              const trxn = await 
+                    this.findByIdempotency(payload.idempotencyKey);
 
               if (trxn !== null) {
                   
@@ -180,7 +181,7 @@ export class DepositRepo implements TransactionRepository {
                       data: {
                         topic: process.env.MPESA_DEPOSIT_TOPIC as string,
                         aggregateType: 'Transaction',
-                        aggregateId: `${providerRef}`,
+                        aggregateId: `${payload.idempotencyKey}`,
                         eventType: 'DepositCompleted',
                         status: OutboxStatus.completed,
                         publishedAt: new Date(),

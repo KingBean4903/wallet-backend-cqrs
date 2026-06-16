@@ -1,9 +1,11 @@
-import { 
+import { Inject,
     Injectable,
     OnApplicationBootstrap,
     OnApplicationShutdown, OnModuleInit
 } from '@nestjs/common';
-
+import type { Producer,
+  Message, ProducerBatch,
+  TopicMessages } from 'kafkajs';
 import type { EachMessagePayload, Consumer } from 'kafkajs';
 import { join } from 'path';
 import { Worker } from 'worker_threads';
@@ -11,6 +13,7 @@ import { KafkaConsumer } from './kafka.consumer';
 import { TransactionOrchestrator, StateMachineEngine } from '../wallet/wallet.state'
 import { DepositRepo } from '../wallet/infrastructure/repository/deposit.repository'
 import { withRetry } from '../wallet/libs/retry'
+import { KafkaProducerService } from './kafka.producer.service';
 
 interface Response {
   eventType: string;
@@ -22,13 +25,23 @@ interface Response {
 }
 
 @Injectable()
-export class EventsConsumerHost implements OnModuleInit{
+export class EventsConsumerHost implements OnModuleInit {
+
+  @Inject()
+  producer: KafkaProducerService;
 
   constructor(
     private kafka: KafkaConsumer,
     private depositRepo: DepositRepo,
     private orchestrator: TransactionOrchestrator
-  ) {}
+  ) {
+      this.producer = new KafkaProducerService({
+        clientId: process.env.KAFKA_DLQ_CLIENT_ID as string,
+        brokers: [process.env.KAFKA_BROKERS as string],
+        topic: process.env.DLQ_TOPIC as string,
+        
+      })
+  }
 
     async onModuleInit() {
         await this.run();
@@ -47,41 +60,84 @@ export class EventsConsumerHost implements OnModuleInit{
             } = messagePayload;
 
 
-            // Settlement Debit
-            // User Credit
-            // Transaction (COMPLETED0
-            // WalletCreditd Outbox Event
-            //
-            console.log(`Consumer running`)
             const data = message.value ?? null;
             
-            if (data !== null) {
+         if (data) {
+
               const result: Record<string, string> = 
                 JSON.parse(data.toString());
 
-              console.log(`Kafka data `, JSON.parse(data.toString()));
-
-                let res = data as Partial<Response>;
-                console.log(`Res data `, JSON.stringify(result))
               if (result.eventType === "ProviderConfirmed") {
-
-                console.log(`Calling provider confirmed`)
-                if (result.idempotencyKey) {
-
-                     await this.depositRepo.
-                     completeMpesaDeposit(result.idempotencyKey);
-                }
-
+                     await this.completeMpesaDeposit(result, topic, message);
               } else if(result.eventType === "CallbackOutboxEvent") {
-                  
-                    await this.depositRepo.
-                      saveCallback(result);
+                    await this.saveCallback(result, topic, message);
               }
             }
         }
     });
 
   }
+
+
+  async saveCallback(result: Record<string, string>, topic: string,
+                             kmessage:Message) {
+
+          try {
+            this.depositRepo.saveCallback(result)
+          } catch(err) {
+
+            let message;
+            if (err instanceof Error) message = err.message
+            else message = String(err)
+
+
+            try {
+                
+              await this.producer.sendDLQ({
+                    key: result.idempotencyKey,
+                    value: result,
+                    error: message,
+                    message: kmessage,
+                    topic: topic,
+                    partition: String(kmessage.partition)
+                })
+            } catch(err) {
+                  throw err; 
+          }
+
+        }
+
+}
+
+  async completeMpesaDeposit(result: Record<string, string>, topic: string,
+                             kmessage:Message) {
+
+          try {
+            this.depositRepo.completeMpesaDeposit(result)
+          } catch(err) {
+
+            let message;
+            if (err instanceof Error) message = err.message
+            else message = String(err)
+
+
+            try {
+                
+              await this.producer.sendDLQ({
+                    key: result.idempotencyKey,
+                    value: result,
+                    error: message,
+                    message: kmessage,
+                    topic: topic,
+                    partition: String(kmessage.partition)
+                })
+            } catch(err) {
+                  throw err; 
+          }
+
+        }
+
+}
 
 
 }

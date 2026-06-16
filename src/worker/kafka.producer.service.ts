@@ -7,7 +7,17 @@ import { KAFKA_OPTIONS } from './constants';
 import type { KafkaOptions } from './interfaces/kafka.options.interface';
 import { Injectable } from '@nestjs/common';
 
-type batchId = { id: string, aggregateId: string}
+type batchId = { id: string, aggregateId: string }
+
+
+type DLQMessage = {
+  key: string;
+  value: Record<string, string>;
+  topic: string;
+  message: Message;
+  error: string;
+  partition: string;
+}
 
 @Injectable()
 export class KafkaProducerService {
@@ -26,21 +36,7 @@ export class KafkaProducerService {
           idempotent: true
       });
   } 
-  
-  /*constructor(topic: string, producer: Producer) {
-      this.topic = topic;
-      this.producer = producer;
-  }
 
-  static async init(options: KafkaOptions) {
-      const topic = options.topic;
-      const producer = new Kafka({
-          clientId: options.clientId,
-          brokers: options.brokers 
-      }).producer();
-      
-      return new KafkaProducerService(topic, producer)
-  } */
 
   public async connect() {
     try {
@@ -63,6 +59,37 @@ export class KafkaProducerService {
         }]
     })
   }
+
+
+  public async sendDLQ(payload: DLQMessage) {
+
+    const {
+          key,
+          value,
+          topic,
+          error ,
+          message,
+          partition
+    } = payload
+    
+    await this.producer.send({
+        topic: this.topic,
+        messages: [{
+            key: key, 
+            value: JSON.stringify(value),
+            headers: {
+                ...message.headers,
+                'x-idempotency-key': Buffer.from(value.idempotencyKey),
+                'x-original-partition': partition,
+                'x-exception-message' : error,
+                'x-failed-at': new Date().toISOString()
+            }
+
+        }]
+    })
+
+  }
+
 
   public async sendBatch<T extends batchId[]>(messages: T) {
 
