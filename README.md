@@ -1,98 +1,675 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Event-Driven Wallet Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A production-inspired wallet backend demonstrating distributed systems patterns commonly used in payment platforms.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+The project focuses on a single transaction type: **Deposits**.
 
-## Description
+While wallet systems typically support payments, withdrawals, refunds, transfers, merchant settlements, and bill payments, these operations generally reuse the same underlying architecture:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+* Event-Driven Architecture
+* State Machines
+* Kafka Messaging
+* Outbox Pattern
+* Double-Entry Ledgering
+* Idempotency
+* Reconciliation
+* Eventual Consistency
 
-## Project setup
+By narrowing the scope to deposits, the project emphasizes correctness, reliability, recoverability, and financial consistency rather than feature breadth.
 
-```bash
-$ pnpm install
+---
+
+# Goals
+
+This project demonstrates:
+
+* Distributed systems design
+* Event-driven workflows
+* Financial transaction processing
+* Double-entry accounting
+* Failure recovery strategies
+* Reconciliation processes
+* Idempotent event handling
+* Reliable message delivery
+* Kafka consumer design
+* Production-grade observability
+
+---
+
+# Architecture
+
+```text
+┌──────────────┐
+│    Client    │
+└──────┬───────┘
+       │
+       ▼
+┌──────────────┐
+│ Wallet API   │
+└──────┬───────┘
+       │
+       ▼
+┌─────────────────────┐
+│ Transaction Service │
+└──────┬──────────────┘
+       │
+       ▼
+┌─────────────────────┐
+│ External Provider   │
+│ (e.g. M-PESA)       │
+└──────┬──────────────┘
+       │ Callback
+       ▼
+┌─────────────────────┐
+│ Callback Handler    │
+└──────┬──────────────┘
+       │
+       ▼
+┌─────────────────────┐
+│ Outbox Table        │
+└──────┬──────────────┘
+       │
+       ▼
+┌─────────────────────┐
+│ Kafka               │
+└──────┬──────────────┘
+       │
+       ▼
+┌─────────────────────┐
+│ Ledger Processor    │
+└──────┬──────────────┘
+       │
+       ▼
+┌─────────────────────┐
+│ Transaction Update  │
+└─────────────────────┘
 ```
 
-## Compile and run the project
+---
 
-```bash
-# development
-$ pnpm run start
+# Deposit Lifecycle
 
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+```text
+Deposit Request
+       │
+       ▼
+Create Transaction
+(PENDING_PROVIDER)
+       │
+       ▼
+Initiate Provider Payment
+       │
+       ▼
+Provider Callback
+       │
+       ▼
+ProviderConfirmed Event
+       │
+       ▼
+Kafka
+       │
+       ▼
+Ledger Posting
+       │
+       ▼
+LedgerPosted Event
+       │
+       ▼
+Transaction Completed
 ```
 
-## Run tests
+---
 
-```bash
-# unit tests
-$ pnpm run test
+# Transaction State Machine
 
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+```text
+PENDING_PROVIDER
+        │
+        ├────────────► FAILED
+        │
+        ├────────────► CANCELLED
+        │
+        ▼
+PROCESSING
+        │
+        ▼
+COMPLETED
 ```
 
-## Deployment
+## PENDING_PROVIDER
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Transaction created and payment request submitted to the provider.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Waiting for provider confirmation.
 
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+---
+
+## PROCESSING
+
+Provider has confirmed payment.
+
+Ledger posting and transaction finalization are in progress.
+
+---
+
+## COMPLETED
+
+Funds successfully posted to the ledger.
+
+---
+
+## FAILED
+
+Provider rejected the transaction or reconciliation determined failure.
+
+---
+
+## CANCELLED
+
+Customer cancelled the transaction before completion.
+
+---
+
+# Deposit Accounting
+
+The system uses double-entry accounting.
+
+## Accounts
+
+| Account           | Type      |
+| ----------------- | --------- |
+| Settlement Wallet | Asset     |
+| User Wallet       | Liability |
+
+## Deposit Example
+
+Customer deposits KES 1,000.
+
+| Account           | Debit | Credit |
+| ----------------- | ----- | ------ |
+| Settlement Wallet | 1,000 |        |
+| User Wallet       |       | 1,000  |
+
+Result:
+
+```text
+Assets      +1000
+Liabilities +1000
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Accounting invariant:
 
-## Resources
+```text
+Total Debits = Total Credits
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+---
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+# Event-Driven Design
 
-## Support
+The system communicates through domain events.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## ProviderConfirmed
 
-## Stay in touch
+Generated when:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+* Provider callback arrives
+* Reconciliation confirms success
 
-## License
+```json
+{
+  "eventType": "ProviderConfirmed",
+  "transactionId": "txn_123"
+}
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+---
+
+## LedgerPosted
+
+Generated after successful ledger posting.
+
+```json
+{
+  "eventType": "LedgerPosted",
+  "transactionId": "txn_123"
+}
+```
+
+---
+
+## TransactionCompleted
+
+Generated after final state transition.
+
+```json
+{
+  "eventType": "TransactionCompleted",
+  "transactionId": "txn_123"
+}
+```
+
+---
+
+# Outbox Pattern
+
+Publishing directly to Kafka after a database transaction can result in lost events.
+
+Instead:
+
+```text
+BEGIN
+
+Update Transaction
+
+Insert Outbox Event
+
+COMMIT
+```
+
+A dedicated publisher polls the Outbox table and publishes events to Kafka.
+
+Benefits:
+
+* Reliable event delivery
+* Atomic state changes
+* Recovery after crashes
+* No lost events
+
+---
+
+# Callback Security
+
+Provider callbacks are authenticated using HMAC signatures.
+
+Headers:
+
+```text
+X-Signature
+X-Timestamp
+```
+
+Verification:
+
+```text
+signature =
+HMAC_SHA256(
+  secret,
+  timestamp + request_body
+)
+```
+
+Additional protections:
+
+* Idempotency enforcement
+
+---
+
+# Idempotency
+
+Payment providers may retry callbacks.
+
+The system guarantees that a deposit is processed exactly once.
+
+Protection layers:
+
+## Callback Layer
+
+```text
+provider_reference UNIQUE
+```
+
+Duplicate callbacks are ignored.
+
+---
+
+## Event Layer
+
+```text
+event_id UNIQUE
+```
+
+Prevents duplicate event processing.
+
+---
+
+## Consumer Layer
+
+```text
+transaction_id + event_type
+```
+
+Prevents duplicate ledger posting.
+
+---
+
+# Reconciliation
+
+Callbacks are not guaranteed.
+
+A reconciliation worker periodically scans transactions in:
+
+```text
+PENDING_PROVIDER
+```
+
+and queries the provider.
+
+## Outcomes
+
+| Provider Status | Action                 |
+| --------------- | ---------------------- |
+| Success         | Emit ProviderConfirmed |
+| Failed          | Mark FAILED            |
+| Cancelled       | Mark CANCELLED         |
+| Pending         | Retry Later            |
+
+This ensures transactions eventually converge to a final state.
+
+---
+
+# Failure Recovery
+
+## Lost Callback
+
+```text
+PENDING_PROVIDER
+      │
+      ▼
+Reconciliation
+      │
+      ▼
+ProviderConfirmed
+```
+
+---
+
+## Duplicate Callback
+
+```text
+Callback
+      │
+      ▼
+Idempotency Check
+      │
+      ▼
+Ignored
+```
+
+---
+
+## Kafka Consumer Failure
+
+```text
+Event
+  │
+  ▼
+Retry
+  │
+  ▼
+Retry
+  │
+  ▼
+DLQ
+```
+
+---
+
+## Database Failure
+
+```text
+Retry
+  │
+  ▼
+Retry
+  │
+  ▼
+Kafka Replay
+```
+
+---
+
+## Provider Cancellation
+
+```text
+PENDING_PROVIDER
+      │
+      ▼
+CANCELLED
+```
+
+No ledger entries are created.
+
+---
+
+# Dead Letter Queues
+
+The system uses domain-specific DLQs.
+
+```text
+wallet.transaction.dlq
+```
+
+DLQs are used only for unrecoverable processing failures.
+
+Provider uncertainty is handled through reconciliation, not DLQs.
+
+---
+
+# Consistency Model
+
+## Strong Consistency
+
+Maintained within a database transaction.
+
+Examples:
+
+* Ledger Entries
+* Transaction State
+* Outbox Records
+
+These are committed atomically.
+
+---
+
+## Eventual Consistency
+
+Used between services.
+
+Examples:
+
+* Notifications
+* Reporting
+* Analytics
+* Audit Pipelines
+
+These converge asynchronously.
+
+---
+
+# Scalability
+
+## API Layer
+
+Stateless and horizontally scalable.
+
+---
+
+## Kafka
+
+Consumer groups allow parallel processing.
+
+---
+
+## PostgreSQL
+
+Future enhancements:
+
+* Read replicas
+* Table partitioning
+* Archival strategy
+
+---
+
+## Redis
+
+Used for:
+
+* Callback idempotency
+* Distributed locking
+* Rate limiting
+
+---
+
+# Running the Project
+
+## Prerequisites
+
+* Docker
+* Docker Compose
+* Node.js 24
+* PostgreSQL
+* Kafka
+* Redis
+
+---
+
+## Start Infrastructure
+
+```bash
+docker compose -f docker-compose.dev.yaml up --build
+
+This will seed data and add table constraints
+
+```
+
+---
+
+## Run Migrations
+
+```bash
+pnpm prisma migrate deploy
+```
+
+---
+
+
+## Start Application
+
+```bash
+pnpm run start:dev
+```
+
+---
+
+# API Endpoints
+
+## Initiate Deposit
+
+```http
+POST /wallet/deposit
+```
+
+Example:
+
+```json
+{
+    "phoneNumber": "254758917703",
+    "userWalletId": "faad7555-5a4d-4370-af74-9ef355405ec7",
+    "settlementWalletId": "a287337e-2df8-4e7d-8013-8fc4e6274df9",
+    "externalWalletId": "63d2397c-b5ce-45a0-9c87-b47d589e33f7",
+    "amount": "1"
+}
+```
+
+---
+
+## Provider Callback
+
+```http
+POST /wallet/v1/mpesa/callback
+```
+
+Protected by signature verification and domain whitelisting.
+
+---
+
+# Architectural Tradeoffs
+
+## Why Kafka?
+
+Pros:
+
+* Decoupled services
+* Event replay
+* Reliable delivery
+* Scalable consumers
+
+Cons:
+
+* Operational complexity
+* Eventual consistency
+* Additional infrastructure
+
+---
+
+## Why Outbox Pattern?
+
+Pros:
+
+* Prevents lost events
+* Reliable publication
+
+Cons:
+
+* Additional polling worker
+* Increased system complexity
+
+---
+
+## Why Reconciliation?
+
+Pros:
+
+* Handles lost callbacks
+* Recovers from provider failures
+* Ensures eventual correctness
+
+Cons:
+
+* Operational overhead
+* Additional provider API calls
+
+---
+
+# Future Work
+
+* Withdrawals
+* Merchant Payments
+* Internal Transfers
+* Refunds
+* Multi-Currency Support
+* CQRS Read Models
+* Event Sourcing
+* Multi-Region Deployment
+* Real-Time Fraud Detection
+
+---
+
+# Key Concepts Demonstrated
+
+* Event-Driven Architecture
+* Distributed Systems Design
+* Double-Entry Accounting
+* Kafka Messaging
+* Outbox Pattern
+* Idempotency
+* State Machines
+* Reconciliation
+* Dead Letter Queues
+* Eventual Consistency
+* Failure Recovery
+* Financial Auditability
+
+This project demonstrates how financial systems remain correct and recoverable despite unreliable networks, duplicate callbacks, service failures, and asynchronous provider interactions.
+
